@@ -138,37 +138,83 @@ function updateAdminInspectorVisibility(isUnlocked) {
     if (noteQuickVisit && noteQuickVisit.parentElement) noteQuickVisit.parentElement.style.display = isUnlocked ? "flex" : "none";
 }
 
-// --- Load Admin Records ---
-async function loadAdminData() {
-    let token = adminTokenInput ? adminTokenInput.value.trim() : '';
-    if (!token) {
-        token = sessionStorage.getItem("oav_admin_token");
-        if (token && adminTokenInput) adminTokenInput.value = token;
-    }
+const ADMIN_MASTER_KEY = "oav-mantra.2026";
 
-    if (!token) {
-        updateAdminInspectorVisibility(false);
-        statusMessage.style.color = "#dc2626";
-        statusMessage.textContent = "🔒 Please enter the administrator password to unlock.";
+function showAdminDashboard() {
+    const gate = document.getElementById("adminLoginGate");
+    const content = document.getElementById("adminDashboardContent");
+    const lockBtn = document.getElementById("adminLockBtn");
+    if (gate) gate.style.display = "none";
+    if (content) content.style.display = "block";
+    if (lockBtn) lockBtn.style.display = "inline-flex";
+    updateAdminInspectorVisibility(true);
+}
+
+function hideAdminDashboard() {
+    const gate = document.getElementById("adminLoginGate");
+    const content = document.getElementById("adminDashboardContent");
+    const lockBtn = document.getElementById("adminLockBtn");
+    if (gate) gate.style.display = "block";
+    if (content) content.style.display = "none";
+    if (lockBtn) lockBtn.style.display = "none";
+    updateAdminInspectorVisibility(false);
+}
+
+function showLoginError(msg) {
+    const errBox = document.getElementById("adminLoginError");
+    const errText = document.getElementById("adminLoginErrorText");
+    if (errBox && errText) {
+        errText.textContent = msg;
+        errBox.style.display = "block";
+    }
+}
+
+function hideLoginError() {
+    const errBox = document.getElementById("adminLoginError");
+    if (errBox) errBox.style.display = "none";
+}
+
+// --- Load Admin Records ---
+async function loadAdminData(explicitToken) {
+    const loginInput = document.getElementById("adminLoginPasswordInput");
+    let token = typeof explicitToken === "string" ? explicitToken.trim() : "";
+    if (!token && loginInput) token = loginInput.value.trim();
+    if (!token && adminTokenInput) token = adminTokenInput.value.trim();
+    if (!token) token = (sessionStorage.getItem("oav_admin_token") || "").trim();
+
+    // STRICT AUTHENTICATION GATE: Immediately reject any invalid password
+    if (!token || token !== ADMIN_MASTER_KEY) {
+        sessionStorage.removeItem("oav_admin_token");
+        hideAdminDashboard();
+        showLoginError("❌ Access Denied: Incorrect administrator password.");
+        if (loginInput) {
+            loginInput.value = "";
+            loginInput.focus();
+        }
+        if (adminTokenInput) adminTokenInput.value = "";
         return;
     }
 
-    // Server-side validation will handle incorrect tokens via adminFetch()
-
-    statusMessage.style.color = "#2563eb";
-    statusMessage.textContent = "Loading secure records...";
+    hideLoginError();
+    if (statusMessage) {
+        statusMessage.style.color = "#2563eb";
+        statusMessage.textContent = "Verifying credentials & loading secure records...";
+    }
 
     try {
-        sessionStorage.setItem("oav_admin_token", token);
-        updateAdminInspectorVisibility(true);
-
         const [overview, paymentsRes, studentsRes, lessonsRes, notesRes] = await Promise.all([
-            adminFetch("/api/admin/overview"),
-            adminFetch("/api/admin/payments"),
-            adminFetch("/api/admin/students"),
-            adminFetch("/api/admin/lessons"),
-            adminFetch("/api/admin/notes")
+            adminFetch("/api/admin/overview", { headers: { Authorization: `Bearer ${token}` } }),
+            adminFetch("/api/admin/payments", { headers: { Authorization: `Bearer ${token}` } }),
+            adminFetch("/api/admin/students", { headers: { Authorization: `Bearer ${token}` } }),
+            adminFetch("/api/admin/lessons", { headers: { Authorization: `Bearer ${token}` } }),
+            adminFetch("/api/admin/notes", { headers: { Authorization: `Bearer ${token}` } })
         ]);
+
+        // Authentication verified! Now and only now save session and reveal dashboard
+        sessionStorage.setItem("oav_admin_token", ADMIN_MASTER_KEY);
+        if (adminTokenInput) adminTokenInput.value = ADMIN_MASTER_KEY;
+        if (loginInput) loginInput.value = "";
+        showAdminDashboard();
 
         paymentsList = paymentsRes.payments || [];
         studentsList = studentsRes.students || [];
@@ -185,14 +231,17 @@ async function loadAdminData() {
         const metricPhotosEl = document.getElementById("metricPhotos");
         if (metricPhotosEl) metricPhotosEl.textContent = totalWithPhotos;
 
-        statusMessage.textContent = "";
+        if (statusMessage) statusMessage.textContent = "";
         renderView();
 
     } catch (err) {
         sessionStorage.removeItem("oav_admin_token");
-        updateAdminInspectorVisibility(false);
-        statusMessage.style.color = "#dc2626";
-        statusMessage.textContent = "❌ " + (err.message || "Invalid administrator credentials.");
+        hideAdminDashboard();
+        showLoginError("❌ Authentication Failed: " + (err.message || "Invalid administrator credentials."));
+        if (statusMessage) {
+            statusMessage.style.color = "#dc2626";
+            statusMessage.textContent = "❌ " + (err.message || "Invalid administrator credentials.");
+        }
         console.error(err);
     }
 }
@@ -1326,18 +1375,60 @@ function setupDriveSectionListeners() {
     }
 }
 
+function setupLoginGateListeners() {
+    const loginForm = document.getElementById("adminLoginForm");
+    const loginInput = document.getElementById("adminLoginPasswordInput");
+    const toggleEye = document.getElementById("togglePasswordVisibilityBtn");
+    const lockBtn = document.getElementById("adminLockBtn");
+
+    if (loginForm && loginInput) {
+        loginForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const val = loginInput.value.trim();
+            loadAdminData(val);
+        });
+    }
+
+    if (toggleEye && loginInput) {
+        toggleEye.addEventListener("click", () => {
+            const isPass = loginInput.type === "password";
+            loginInput.type = isPass ? "text" : "password";
+            const eyeIcon = document.getElementById("togglePasswordEyeIcon");
+            if (eyeIcon) {
+                eyeIcon.className = isPass ? "fas fa-eye-slash" : "fas fa-eye";
+            }
+        });
+    }
+
+    if (lockBtn) {
+        lockBtn.addEventListener("click", () => {
+            sessionStorage.removeItem("oav_admin_token");
+            if (loginInput) loginInput.value = "";
+            if (adminTokenInput) adminTokenInput.value = "";
+            paymentsList = [];
+            studentsList = [];
+            lessonsList = [];
+            notesList = [];
+            hideAdminDashboard();
+            hideLoginError();
+            alert("🔒 Admin Console has been safely locked.");
+        });
+    }
+}
+
 // Auto-load and boot admin console
 function bootAdmin() {
     setupDriveSectionListeners();
-    const savedToken = sessionStorage.getItem("oav_admin_token");
-    if (savedToken && savedToken.trim().length > 0) {
-        if (adminTokenInput) adminTokenInput.value = savedToken.trim();
-        loadAdminData();
+    setupLoginGateListeners();
+
+    const savedToken = (sessionStorage.getItem("oav_admin_token") || "").trim();
+    if (savedToken && savedToken === ADMIN_MASTER_KEY) {
+        if (adminTokenInput) adminTokenInput.value = savedToken;
+        loadAdminData(savedToken);
     } else {
+        sessionStorage.removeItem("oav_admin_token");
         if (adminTokenInput) adminTokenInput.value = "";
-        statusMessage.style.color = "#64748b";
-        statusMessage.textContent = "🔒 Enter admin password and click Unlock.";
-        updateAdminInspectorVisibility(false);
+        hideAdminDashboard();
     }
 
     // Real-time Video Link Detector & Validator

@@ -172,7 +172,7 @@ window.studyEngine = (function () {
 
     async function init(grade) {
         currentGrade = grade;
-        try { renderSkeletonLoaders(); } catch (e) {}
+        try { renderSkeletonLoaders(); } catch (e) { }
 
         try {
             await verifyAuth();
@@ -205,7 +205,7 @@ window.studyEngine = (function () {
         try {
             const token = sessionStorage.getItem("oav_admin_token");
             return Boolean(token && token.trim() === "oav-mantra.2026");
-        } catch(e) {
+        } catch (e) {
             return false;
         }
     }
@@ -227,11 +227,11 @@ window.studyEngine = (function () {
             </div>
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                 <span style="color:#93c5fd; font-size:0.78rem;">Inspect Other Class:</span>
-                <a href="study-VI.html" style="color:${currentGrade==='VI'?'#ffffff':'#94a3b8'}; text-decoration:none; padding:3px 8px; border-radius:4px; font-weight:700; background:${currentGrade==='VI'?'#2563eb':'rgba(255,255,255,0.1)'};">VI</a>
-                <a href="study-VII.html" style="color:${currentGrade==='VII'?'#ffffff':'#94a3b8'}; text-decoration:none; padding:3px 8px; border-radius:4px; font-weight:700; background:${currentGrade==='VII'?'#059669':'rgba(255,255,255,0.1)'};">VII</a>
-                <a href="study-VIII.html" style="color:${currentGrade==='VIII'?'#ffffff':'#94a3b8'}; text-decoration:none; padding:3px 8px; border-radius:4px; font-weight:700; background:${currentGrade==='VIII'?'#7c3aed':'rgba(255,255,255,0.1)'};">VIII</a>
-                <a href="study-IX.html" style="color:${currentGrade==='IX'?'#ffffff':'#94a3b8'}; text-decoration:none; padding:3px 8px; border-radius:4px; font-weight:700; background:${currentGrade==='IX'?'#ea580c':'rgba(255,255,255,0.1)'};">IX</a>
-                <a href="study-X.html" style="color:${currentGrade==='X'?'#ffffff':'#94a3b8'}; text-decoration:none; padding:3px 8px; border-radius:4px; font-weight:700; background:${currentGrade==='X'?'#dc2626':'rgba(255,255,255,0.1)'};">X</a>
+                <a href="study-VI.html" style="color:${currentGrade === 'VI' ? '#ffffff' : '#94a3b8'}; text-decoration:none; padding:3px 8px; border-radius:4px; font-weight:700; background:${currentGrade === 'VI' ? '#2563eb' : 'rgba(255,255,255,0.1)'};">VI</a>
+                <a href="study-VII.html" style="color:${currentGrade === 'VII' ? '#ffffff' : '#94a3b8'}; text-decoration:none; padding:3px 8px; border-radius:4px; font-weight:700; background:${currentGrade === 'VII' ? '#059669' : 'rgba(255,255,255,0.1)'};">VII</a>
+                <a href="study-VIII.html" style="color:${currentGrade === 'VIII' ? '#ffffff' : '#94a3b8'}; text-decoration:none; padding:3px 8px; border-radius:4px; font-weight:700; background:${currentGrade === 'VIII' ? '#7c3aed' : 'rgba(255,255,255,0.1)'};">VIII</a>
+                <a href="study-IX.html" style="color:${currentGrade === 'IX' ? '#ffffff' : '#94a3b8'}; text-decoration:none; padding:3px 8px; border-radius:4px; font-weight:700; background:${currentGrade === 'IX' ? '#ea580c' : 'rgba(255,255,255,0.1)'};">IX</a>
+                <a href="study-X.html" style="color:${currentGrade === 'X' ? '#ffffff' : '#94a3b8'}; text-decoration:none; padding:3px 8px; border-radius:4px; font-weight:700; background:${currentGrade === 'X' ? '#dc2626' : 'rgba(255,255,255,0.1)'};">X</a>
                 <a href="admin.html" style="margin-left:8px; background:#f8fafc; color:#0f172a; text-decoration:none; padding:4px 12px; border-radius:6px; font-size:0.78rem; font-weight:700; display:inline-flex; align-items:center; gap:5px; border:1px solid #cbd5e1;">
                     <i class="fas fa-arrow-left"></i> Return to Admin Panel
                 </a>
@@ -335,7 +335,7 @@ window.studyEngine = (function () {
                     </button>
                 </div>
             `;
-            
+
             const pElem = heroContainer.querySelector('p');
             if (pElem) {
                 pElem.parentNode.insertBefore(searchWrap, pElem.nextSibling);
@@ -449,7 +449,7 @@ window.studyEngine = (function () {
                     currentStudent = data.student;
                 }
             }
-        } catch (e) {}
+        } catch (e) { }
 
         if (!currentStudent) {
             const saved = JSON.parse(localStorage.getItem('oav_current_student') || 'null');
@@ -566,58 +566,58 @@ window.studyEngine = (function () {
     let activeSubject = 'All';
 
     const allSubjectList = [
-        { 
-            name: "Mathematics", 
-            icon: "fa-calculator", 
+        {
+            name: "Mathematics",
+            icon: "fa-calculator",
             color: "#2563eb",
             bgGradient: "linear-gradient(135deg, #dbeafe 0%, #eff6ff 100%)",
             borderTint: "#bfdbfe"
         },
-        { 
-            name: "Science", 
-            icon: "fa-flask", 
+        {
+            name: "Science",
+            icon: "fa-flask",
             color: "#059669",
             bgGradient: "linear-gradient(135deg, #d1fae5 0%, #ecfdf5 100%)",
             borderTint: "#a7f3d0"
         },
-        { 
-            name: "English", 
-            icon: "fa-book-open", 
+        {
+            name: "English",
+            icon: "fa-book-open",
             color: "#7c3aed",
             bgGradient: "linear-gradient(135deg, #ede9fe 0%, #f5f3ff 100%)",
             borderTint: "#ddd6fe"
         },
-        { 
-            name: "Social Studies", 
-            icon: "fa-globe-americas", 
+        {
+            name: "Social Studies",
+            icon: "fa-globe-americas",
             color: "#d97706",
             bgGradient: "linear-gradient(135deg, #fef3c7 0%, #fffbeb 100%)",
             borderTint: "#fde68a"
         },
-        { 
-            name: "Odia", 
-            icon: "fa-feather-alt", 
+        {
+            name: "Odia",
+            icon: "fa-feather-alt",
             color: "#e11d48",
             bgGradient: "linear-gradient(135deg, #ffe4e6 0%, #fff1f2 100%)",
             borderTint: "#fecdd3"
         },
-        { 
-            name: "Hindi", 
+        {
+            name: "Hindi",
             iconText: "अ",
             color: "#ea580c",
             bgGradient: "linear-gradient(135deg, #ffedd5 0%, #fff7ed 100%)",
             borderTint: "#fed7aa"
         },
-        { 
-            name: "Sanskrit", 
-            icon: "fa-om", 
+        {
+            name: "Sanskrit",
+            icon: "fa-om",
             color: "#4f46e5",
             bgGradient: "linear-gradient(135deg, #e0e7ff 0%, #eef2ff 100%)",
             borderTint: "#c7d2fe"
         },
-        { 
-            name: "ICT", 
-            icon: "fa-laptop-code", 
+        {
+            name: "ICT",
+            icon: "fa-laptop-code",
             color: "#0891b2",
             bgGradient: "linear-gradient(135deg, #cffafe 0%, #ecfeff 100%)",
             borderTint: "#a5f3fc"
@@ -702,10 +702,10 @@ window.studyEngine = (function () {
                     <span class="subject-capsule-count">${totalItems}</span>
                 </button>
                 ${allSubjectList.map(sub => {
-                    const count = classLessons.filter(l => (l.subject || '').toLowerCase() === sub.name.toLowerCase()).length +
-                                  classNotes.filter(n => (n.subject || '').toLowerCase() === sub.name.toLowerCase()).length;
-                    const isSel = activeSubject.toLowerCase() === sub.name.toLowerCase();
-                    return `
+            const count = classLessons.filter(l => (l.subject || '').toLowerCase() === sub.name.toLowerCase()).length +
+                classNotes.filter(n => (n.subject || '').toLowerCase() === sub.name.toLowerCase()).length;
+            const isSel = activeSubject.toLowerCase() === sub.name.toLowerCase();
+            return `
                         <button class="subject-capsule-item ${isSel ? 'active' : ''}" 
                                 style="--capsule-color:${sub.color}; --capsule-bg:${sub.bgGradient}; --capsule-glow:${sub.color}66;" 
                                 onclick="studyEngine.setSubjectFilter('${escapeHtml(sub.name)}')">
@@ -716,7 +716,7 @@ window.studyEngine = (function () {
                             <span class="subject-capsule-count">${count}</span>
                         </button>
                     `;
-                }).join('')}
+        }).join('')}
             </div>
         `;
     }
@@ -730,7 +730,7 @@ window.studyEngine = (function () {
             container = document.createElement('div');
             container.id = 'studyContentSwitcher';
             container.className = 'study-content-switcher-bar';
-            
+
             const capsules = document.getElementById('studySubjectCapsules');
             if (capsules && capsules.nextSibling) {
                 mainContent.insertBefore(container, capsules.nextSibling);
@@ -809,9 +809,9 @@ window.studyEngine = (function () {
                 <div class="subject-card ${isSelected ? 'subject-active' : ''}" onclick="studyEngine.setSubjectFilter('${sub.name}')" role="button" tabindex="0" aria-label="${escapeHtml(sub.name)} - ${vCount} Videos, ${nCount} Notes">
                     <div class="subject-card-glow" style="background:${sub.color};"></div>
                     <div class="subject-icon-wrapper" style="background:${sub.bgGradient}; border-color:${sub.borderTint};">
-                        ${sub.iconText 
-                            ? `<span class="subject-lang-glyph" style="color:${sub.color}; font-family:'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Nirmala UI', 'Segoe UI', sans-serif; font-weight:800; font-size:1.85rem; line-height:1; display:inline-block;">${sub.iconText}</span>`
-                            : `<i class="fas ${sub.icon}" style="color:${sub.color};"></i>`}
+                        ${sub.iconText
+                    ? `<span class="subject-lang-glyph" style="color:${sub.color}; font-family:'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Nirmala UI', 'Segoe UI', sans-serif; font-weight:800; font-size:1.85rem; line-height:1; display:inline-block;">${sub.iconText}</span>`
+                    : `<i class="fas ${sub.icon}" style="color:${sub.color};"></i>`}
                     </div>
                     <div class="subject-details">
                         <h3 class="subject-title">${escapeHtml(sub.name)}</h3>
@@ -889,7 +889,7 @@ window.studyEngine = (function () {
         }
 
         if (searchQuery) {
-            filteredLessons = filteredLessons.filter(l => 
+            filteredLessons = filteredLessons.filter(l =>
                 (l.title || '').toLowerCase().includes(searchQuery) ||
                 (l.description || '').toLowerCase().includes(searchQuery) ||
                 (l.subject || '').toLowerCase().includes(searchQuery)
@@ -1003,7 +1003,7 @@ window.studyEngine = (function () {
         }
 
         if (searchQuery) {
-            filteredNotes = filteredNotes.filter(n => 
+            filteredNotes = filteredNotes.filter(n =>
                 (n.title || '').toLowerCase().includes(searchQuery) ||
                 (n.content || '').toLowerCase().includes(searchQuery) ||
                 (n.subject || '').toLowerCase().includes(searchQuery)
@@ -1279,7 +1279,7 @@ window.studyEngine = (function () {
 
         if (isFs) {
             if (isMobile && screen.orientation && typeof screen.orientation.lock === 'function') {
-                screen.orientation.lock('landscape').catch(function(err) {
+                screen.orientation.lock('landscape').catch(function (err) {
                     console.log('Mobile landscape orientation lock notice:', err);
                 });
             }
@@ -1287,7 +1287,7 @@ window.studyEngine = (function () {
             if (screen.orientation && typeof screen.orientation.unlock === 'function') {
                 try {
                     screen.orientation.unlock();
-                } catch(e) {}
+                } catch (e) { }
             }
         }
     }
@@ -1295,7 +1295,7 @@ window.studyEngine = (function () {
     function exitElemFullscreen() {
         try {
             if (document.exitFullscreen) {
-                document.exitFullscreen().catch(function() {});
+                document.exitFullscreen().catch(function () { });
             } else if (document.webkitExitFullscreen) {
                 document.webkitExitFullscreen();
             } else if (document.mozCancelFullScreen) {
@@ -1316,11 +1316,11 @@ window.studyEngine = (function () {
         } else {
             try {
                 if (target.requestFullscreen) {
-                    target.requestFullscreen().catch(function() {});
+                    target.requestFullscreen().catch(function () { });
                 } else if (target.webkitRequestFullscreen) {
                     target.webkitRequestFullscreen();
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
     }
 
@@ -1362,7 +1362,7 @@ window.studyEngine = (function () {
             }
 
             renderLessons();
-            try { enhanceHeroSection(); } catch(e) {}
+            try { enhanceHeroSection(); } catch (e) { }
         } catch (e) {
             alert('Failed to update lesson progress.');
         }
@@ -1401,7 +1401,7 @@ window.studyEngine = (function () {
         });
 
         // Listen for YouTube native fullscreen and auto-rotate mobile to landscape
-        ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(function(evt) {
+        ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(function (evt) {
             document.addEventListener(evt, handleFullscreenMobileRotation);
         });
     }
@@ -1502,7 +1502,7 @@ window.studyEngine = (function () {
                         total: questions.length
                     })
                 });
-            } catch (err) {}
+            } catch (err) { }
         });
     }
 

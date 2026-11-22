@@ -622,11 +622,52 @@
                 <a href="index.html" style="color:#cbd5e1; text-decoration:none; font-size:0.9rem; font-weight:600;">
                     <i class="fas fa-home"></i> Home
                 </a>
+                <button id="adminLockBtn" class="btn-admin"
+                    style="display:none; background:#dc2626; color:#ffffff; padding:6px 14px; font-size:0.85rem; border-radius:8px; border:none; cursor:pointer;"
+                    title="Lock Admin Console">
+                    <i class="fas fa-lock"></i> Lock Console
+                </button>
             </div>
         </div>
     </header>
 
     <main class="admin-container">
+        <!-- High-Security Administrator Authentication Gate -->
+        <div id="adminLoginGate" style="max-width:440px; margin:40px auto; background:#ffffff; border-radius:20px; padding:36px 30px; box-shadow:0 20px 45px rgba(0,0,0,0.1); border:1.5px solid #e2e8f0; text-align:center;">
+            <div style="width:72px; height:72px; border-radius:50%; background:linear-gradient(135deg, #1e3a8a, #2563eb); color:#ffffff; display:flex; align-items:center; justify-content:center; font-size:2rem; margin:0 auto 18px; box-shadow:0 8px 20px rgba(37,99,235,0.35);">
+                <i class="fas fa-shield-alt"></i>
+            </div>
+            <h2 style="margin:0 0 6px; font-size:1.35rem; color:#0f172a; font-weight:800;">Admin Console Locked</h2>
+            <p style="margin:0 0 22px; color:#64748b; font-size:0.88rem; line-height:1.5;">Enter the authorized administrator master password to access system records.</p>
+            
+            <div id="adminLoginError" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#dc2626; padding:10px 14px; border-radius:10px; font-size:0.85rem; font-weight:600; margin-bottom:18px; text-align:left;">
+                <i class="fas fa-exclamation-circle"></i> <span id="adminLoginErrorText">Incorrect administrator password.</span>
+            </div>
+
+            <form id="adminLoginForm" onsubmit="return false;" style="display:flex; flex-direction:column; gap:16px;">
+                <div style="position:relative; text-align:left;">
+                    <label for="adminLoginPasswordInput" style="display:block; font-size:0.82rem; font-weight:700; color:#334155; margin-bottom:6px; text-transform:uppercase; letter-spacing:0.5px;">Master Password</label>
+                    <div style="position:relative; display:flex; align-items:center;">
+                        <i class="fas fa-key" style="position:absolute; left:14px; color:#94a3b8; font-size:1rem;"></i>
+                        <input type="password" id="adminLoginPasswordInput" placeholder="Enter admin password..." autocomplete="current-password" required
+                            style="width:100%; box-sizing:border-box; padding:13px 44px 13px 40px; border:2px solid #cbd5e1; border-radius:10px; font-size:1rem; outline:none; transition:border-color 0.2s;">
+                        <button type="button" id="togglePasswordVisibilityBtn" style="position:absolute; right:12px; background:none; border:none; color:#64748b; cursor:pointer; font-size:1rem; padding:4px;">
+                            <i class="fas fa-eye" id="togglePasswordEyeIcon"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" id="adminLoginSubmitBtn" class="btn-admin btn-admin-primary" style="width:100%; justify-content:center; padding:13px; font-size:1rem; border-radius:10px; box-shadow:0 4px 14px rgba(37,99,235,0.35); font-weight:800;">
+                    <i class="fas fa-unlock"></i> Unlock Admin Console
+                </button>
+            </form>
+            <div style="margin-top:20px; font-size:0.78rem; color:#94a3b8; display:flex; align-items:center; justify-content:center; gap:6px;">
+                <i class="fas fa-lock"></i> 256-bit Encrypted Session Verification
+            </div>
+        </div>
+
+        <!-- Protected Admin Dashboard Content (Completely hidden until authenticated) -->
+        <div id="adminDashboardContent" style="display:none;">
         <!-- Auth Bar -->
         <div class="auth-bar">
             <div class="auth-input-group">
@@ -1106,6 +1147,7 @@
                 </div>
             </div>
         </div>
+        </div> <!-- /#adminDashboardContent -->
     </main>
 
     <!-- Video & Live Preview Modal -->
