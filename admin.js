@@ -1236,15 +1236,36 @@ async function renderDriveSection() {
 function setupDriveSectionListeners() {
     const saveBtn = document.getElementById("saveDriveWebhookBtn");
     const testBtn = document.getElementById("testDriveWebhookBtn");
+    const resetBtn = document.getElementById("resetDriveWebhookBtn");
     const copyBtn = document.getElementById("copyScriptCodeBtn");
     const input = document.getElementById("driveWebhookUrlInput");
     const secretInput = document.getElementById("driveSecretKeyInput");
     const feedback = document.getElementById("driveFeedbackMsg");
 
+    const DEFAULT_DRIVE_WEBHOOK = "https://script.google.com/macros/s/AKfycbyi9sbhUiJSupYRo-KfXC5XDOwbO3Jt9rEQ2baq53K6c5wtYoDwCPs8OpXmJ88gwTuVKQ/exec";
+    const DEFAULT_SECRET_KEY = "oav_mantra_vault_secure_2026_9971";
+
+    if (resetBtn && input) {
+        resetBtn.addEventListener("click", () => {
+            input.value = DEFAULT_DRIVE_WEBHOOK;
+            if (secretInput) secretInput.value = DEFAULT_SECRET_KEY;
+            localStorage.setItem("oav_drive_webhook_url", DEFAULT_DRIVE_WEBHOOK);
+            localStorage.setItem("oav_drive_secret_key", DEFAULT_SECRET_KEY);
+            window.OAV_DRIVE_WEBHOOK_URL = DEFAULT_DRIVE_WEBHOOK;
+            window.OAV_DRIVE_SECRET_KEY = DEFAULT_SECRET_KEY;
+            if (feedback) {
+                feedback.style.color = "#16a34a";
+                feedback.textContent = "✅ Restored default verified Google Drive webhook!";
+            }
+            renderDriveSection();
+            alert("✅ Reset to default verified Google Drive webhook URL & Security Key!\n\nURL: " + DEFAULT_DRIVE_WEBHOOK);
+        });
+    }
+
     if (saveBtn && input) {
         saveBtn.addEventListener("click", async () => {
             const url = input.value.trim();
-            const secretKey = (secretInput ? secretInput.value.trim() : "") || "oav_mantra_vault_secure_2026_9971";
+            const secretKey = (secretInput ? secretInput.value.trim() : "") || DEFAULT_SECRET_KEY;
             if (!url || !url.startsWith("https://script.google.com/")) {
                 alert("Please enter a valid Google Apps Script Web App URL (starts with https://script.google.com/).");
                 return;
@@ -1281,7 +1302,7 @@ function setupDriveSectionListeners() {
             let url = rawUrl.replace(/\/dev(\?.*)?$/, "/exec");
             if (url !== rawUrl && input) input.value = url;
 
-            const secretKey = (secretInput ? secretInput.value.trim() : "") || localStorage.getItem("oav_drive_secret_key") || "oav_mantra_vault_secure_2026_9971";
+            const secretKey = (secretInput ? secretInput.value.trim() : "") || localStorage.getItem("oav_drive_secret_key") || DEFAULT_SECRET_KEY;
             if (!url) {
                 alert("Please enter a Google Apps Script Web App URL first.");
                 return;
@@ -1309,6 +1330,7 @@ function setupDriveSectionListeners() {
                 };
 
                 let data = null;
+                let proxyErrorMsg = null;
 
                 // Method 1: Try serverless proxy on Vercel (100% bypasses browser CORS)
                 try {
@@ -1318,15 +1340,29 @@ function setupDriveSectionListeners() {
                         body: JSON.stringify({ webhookUrl: url, ...testPayload }),
                         __supabase_direct: true
                     });
-                    if (proxyRes.ok) {
-                        data = await proxyRes.json().catch(() => null);
+                    const resJson = await proxyRes.json().catch(() => null);
+                    if (proxyRes.ok && resJson && (resJson.fileUrl || resJson.webViewLink || resJson.success)) {
+                        data = resJson;
+                    } else if (resJson && resJson.error) {
+                        proxyErrorMsg = resJson.error;
                     }
                 } catch (proxyErr) {
-                    // Fall back to direct fetch
+                    // Fall back to direct fetch only if proxy route failed
+                }
+
+                // If proxy returned an authorization error from Google, report the exact cause
+                if (!data && proxyErrorMsg) {
+                    if (proxyErrorMsg.includes("401") || proxyErrorMsg.includes("Unauthorized")) {
+                        throw new Error("Google returned 401 Unauthorized. This Apps Script deployment does not allow public access. Click 'Reset Default' to restore the working Google Drive connection, or set 'Who has access: Anyone' in script.google.com.");
+                    }
+                    if (proxyErrorMsg.includes("403") || proxyErrorMsg.includes("secret key")) {
+                        throw new Error("Invalid Secret Key. Ensure Secret Key is: " + DEFAULT_SECRET_KEY);
+                    }
+                    throw new Error(proxyErrorMsg);
                 }
 
                 // Method 2: Direct browser fetch using text/plain (CORS simple request - avoids OPTIONS preflight rejection)
-                if (!data || (!data.fileUrl && !data.webViewLink && !data.success)) {
+                if (!data) {
                     const res = await fetch(url, {
                         method: "POST",
                         headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -1350,9 +1386,9 @@ function setupDriveSectionListeners() {
                 console.error("Drive test error:", err);
                 if (feedback) {
                     feedback.style.color = "#dc2626";
-                    feedback.textContent = `❌ Test failed: ${err.message}. Please verify the Web App URL and ensure "Who has access: Anyone" is selected.`;
+                    feedback.textContent = `❌ Test failed: ${err.message}`;
                 }
-                alert(`❌ Connection test failed:\n${err.message}\n\nPlease verify that your deployment is set to "Who has access: Anyone".`);
+                alert(`❌ Connection test failed:\n${err.message}`);
             } finally {
                 testBtn.disabled = false;
                 testBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Test Upload';
