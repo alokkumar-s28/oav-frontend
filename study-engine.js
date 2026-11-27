@@ -1012,11 +1012,11 @@ window.studyEngine = (function () {
                         ${thumbUrl ? `
                             <img src="${thumbUrl}" alt="${escapeHtml(lesson.title)}" class="video-thumb-img" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                             <div class="video-thumb-fallback" style="display:none; padding:10px;">
-                                <img src="OAV LOGO.png" alt="OAV Mantra" style="height:36px; width:auto; opacity:0.9;">
+                                <img src="OAV LOGO.png?v=5.1" alt="OAV Mantra" style="height:36px; width:auto; opacity:0.9;">
                             </div>
                         ` : `
                             <div class="video-thumb-fallback" style="padding:10px;">
-                                <img src="OAV LOGO.png" alt="OAV Mantra" style="height:36px; width:auto; opacity:0.9;">
+                                <img src="OAV LOGO.png?v=5.1" alt="OAV Mantra" style="height:36px; width:auto; opacity:0.9;">
                             </div>
                         `}
                         <div class="thumb-overlay"></div>

@@ -834,7 +834,7 @@
                             <img src="${thumbUrl}" alt="${escapeHtml(lesson.title)}" loading="lazy">
                         ` : `
                             <div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:#0f172a; padding:6px;">
-                                <img src="OAV LOGO.png" alt="OAV Mantra" style="height:28px; width:auto; opacity:0.9;">
+                                <img src="OAV LOGO.png?v=5.1" alt="OAV Mantra" style="height:28px; width:auto; opacity:0.9;">
                             </div>
                         `}
                         <span class="playlist-card-duration">${escapeHtml(lesson.duration_minutes ? `${lesson.duration_minutes} Mins` : '15 Mins')}</span>
