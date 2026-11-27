@@ -10,6 +10,19 @@
     const SUPABASE_URL = "https://bnlymzocydhmpuzmiwlz.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_K9N6nBr03U4ZgtX1cFdERQ_1uppv6uO";
 
+    const ENROLLMENT_ROLL_MAP = {
+        "OAV-615491-TO96": "01", "OAV-699191-TSUP": "02", "OAV-512545-LJ7A": "03", "OAV-218090-U740": "04",
+        "OAV-374592-88KA": "05", "OAV-104940-GD46": "06", "OAV-243298-UH9P": "07", "OAV-171129-PS3Q": "08",
+        "OAV-421505-OUVS": "09", "OAV-727490-S3SJ": "10", "OAV-783213-TZTQ": "11", "OAV-726311-2C0R": "12",
+        "OAV-905222-6JKY": "13", "OAV-056313-4OWX": "14", "OAV-212980-GDFK": "15", "OAV-420919-ZQPI": "16",
+        "OAV-234552-HH0C": "17", "OAV-090507-K0AM": "18", "OAV-934626-MYFU": "19", "OAV-702404-ZD73": "20",
+        "OAV-820657-4HAP": "21", "OAV-397651-KLLU": "22", "OAV-404602-4JBQ": "23", "OAV-434496-6TBM": "24",
+        "OAV-301029-DI5B": "25", "OAV-559111-PN6D": "26", "OAV-274684-R8T6": "27", "OAV-835588-XHML": "28",
+        "OAV-416435-FFTX": "29", "OAV-413472-U76T": "30", "OAV-588563-GPKI": "31", "OAV-223455-QT71": "32"
+    };
+
+    const nativeFetch = window.fetch;
+
     // Direct REST helper with standard Supabase Headers
     async function sbFetch(endpoint, options = {}) {
         const cleanEndpoint = endpoint.startsWith("http") ? endpoint : `${SUPABASE_URL}/rest/v1/${endpoint.replace(/^\//, "")}`;
@@ -20,7 +33,29 @@
             "Prefer": options.prefer || "return=representation",
             ...(options.headers || {})
         };
-        return window.fetch(cleanEndpoint, { ...options, headers, __supabase_direct: true });
+        return nativeFetch(cleanEndpoint, { ...options, headers });
+    }
+
+    // Strips missing columns reported by PostgREST (PGRST204) and retries up to 4 times
+    async function sbWriteSchemaSafe(endpoint, method, payload) {
+        const cleanPayload = { ...payload };
+        let res = null;
+        let lastErr = null;
+
+        for (let attempt = 0; attempt < 4; attempt++) {
+            res = await sbFetch(endpoint, { method, body: JSON.stringify(cleanPayload) });
+            if (res.ok) return { ok: true, res };
+
+            lastErr = await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
+            const msg = String(lastErr && lastErr.message ? lastErr.message : "");
+            const colMatch = msg.match(/Could not find the '([^']+)' column/);
+            if (colMatch && colMatch[1] && Object.prototype.hasOwnProperty.call(cleanPayload, colMatch[1])) {
+                delete cleanPayload[colMatch[1]];
+                continue;
+            }
+            break;
+        }
+        return { ok: false, res, error: lastErr };
     }
 
     function generateEnrollmentId() {
@@ -38,6 +73,18 @@
             status,
             headers: { "Content-Type": "application/json" }
         });
+    }
+
+    function computeRollNo(student) {
+        if (!student) return "—";
+        if (student.roll_no) return String(student.roll_no).padStart(2, "0");
+        const key = String(student.enrollment_id || "").trim().toUpperCase();
+        if (ENROLLMENT_ROLL_MAP[key]) return ENROLLMENT_ROLL_MAP[key];
+        const numericId = Number(student.id);
+        if (numericId && !isNaN(numericId)) {
+            return String(numericId <= 32 ? numericId + 32 : numericId).padStart(2, "0");
+        }
+        return "—";
     }
 
     // Helper: format Google Drive URLs for direct <img> display via Google CDN
@@ -58,13 +105,12 @@
         const secretKey = localStorage.getItem("oav_drive_secret_key") || window.OAV_DRIVE_SECRET_KEY || "oav_mantra_vault_secure_2026_9971";
         const securePayload = { secretKey, ...payload };
 
-        // 1. Try Vercel Serverless Relay (Same-origin, 100% bypasses browser CORS)
+        // 1. Try Vercel Serverless Relay (Same-origin, bypasses browser CORS)
         try {
-            const vRes = await window.fetch("/api/drive-upload", {
+            const vRes = await nativeFetch("/api/drive-upload", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ webhookUrl, ...securePayload }),
-                __supabase_direct: true
+                body: JSON.stringify({ webhookUrl, ...securePayload })
             });
             if (vRes.ok) {
                 const vData = await vRes.json().catch(() => ({}));
@@ -72,13 +118,12 @@
             }
         } catch (e) { }
 
-        // 2. Direct browser fetch with text/plain (CORS simple request - prevents OPTIONS preflight error)
+        // 2. Direct browser fetch with text/plain fallback
         try {
-            const dRes = await window.fetch(webhookUrl, {
+            const dRes = await nativeFetch(webhookUrl, {
                 method: "POST",
                 headers: { "Content-Type": "text/plain;charset=utf-8" },
-                body: JSON.stringify(securePayload),
-                __supabase_direct: true
+                body: JSON.stringify(securePayload)
             });
             return await dRes.json().catch(() => ({}));
         } catch (e) {
@@ -86,22 +131,98 @@
         }
     }
 
+    const FALLBACK_COURSES = {
+        "VI": [
+            { id: 1, title: "Mathematics Mastery", subject: "Mathematics", description: "Whole numbers, basic geometry, fractions and decimals." },
+            { id: 2, title: "Science Foundations", subject: "Science", description: "Concepts, experiments and practice questions." },
+            { id: 3, title: "English Communication", subject: "English", description: "Grammar essentials, comprehension and vocabulary." },
+            { id: 4, title: "Social Studies Explorer", subject: "Social Studies", description: "Our earth, early civilizations and civic life." }
+        ],
+        "VII": [
+            { id: 5, title: "Mathematics Mastery", subject: "Mathematics", description: "Integers, fractions, algebraic expressions and equations." },
+            { id: 6, title: "Science Mastery", subject: "Science", description: "Nutrition, heat, physical & chemical changes, respiration." },
+            { id: 7, title: "English Communication", subject: "English", description: "Grammar, prose, poetry and writing skills." },
+            { id: 8, title: "Social Studies Explorer", subject: "Social Studies", description: "Medieval history, environment and democratic government." }
+        ],
+        "VIII": [
+            { id: 9, title: "Mathematics Mastery", subject: "Mathematics", description: "Rational numbers, linear equations, geometry and mensuration." },
+            { id: 10, title: "Science Advanced Concepts", subject: "Science", description: "Force, pressure, cell structure, metals and reproduction." },
+            { id: 11, title: "English Literature & Grammar", subject: "English", description: "Advanced grammar, essays and reading comprehension." },
+            { id: 12, title: "Social Studies Explorer", subject: "Social Studies", description: "Modern Indian history, resources and constitution." }
+        ],
+        "IX": [
+            { id: 13, title: "Mathematics Board Foundation", subject: "Mathematics", description: "Number systems, polynomials, coordinate geometry and triangles." },
+            { id: 14, title: "Advanced Secondary Science", subject: "Science", description: "Matter, atoms, motion, force, gravitation and cells." },
+            { id: 15, title: "English Literature & Language", subject: "English", description: "Language and literature for competitive excellence." },
+            { id: 16, title: "Social Sciences Comprehensive", subject: "Social Studies", description: "Democratic politics, contemporary India and economics." }
+        ],
+        "X": [
+            { id: 17, title: "Board Examination Mathematics", subject: "Mathematics", description: "Real numbers, quadratics, trigonometry, statistics & tests." },
+            { id: 18, title: "Board Physics & Chemistry Special", subject: "Science", description: "Chemical reactions, electricity, magnetic effects & life processes." },
+            { id: 19, title: "Board Examination English", subject: "English", description: "First Flight, Footprints without Feet and board composition." },
+            { id: 20, title: "Board Social Sciences Mastery", subject: "Social Studies", description: "Nationalism, resources, power sharing and development." }
+        ]
+    };
+
     const SupabaseAPI = {
         url: SUPABASE_URL,
         key: SUPABASE_ANON_KEY,
 
-        // 1. Enroll New Student
+        // 1. Enroll New Student (with input validation & duplicate protection)
         async enrollStudent(data) {
+            const full_name = String(data.name || data.fullName || data.full_name || "").trim().replace(/\s+/g, " ");
+            const mobile = String(data.mobile || "").replace(/\D/g, "").slice(-10);
+            const email = String(data.email || "").trim().toLowerCase();
+            const student_class = String(data.class || data.studentClass || data.student_class || "VI").trim().toUpperCase();
+            const school_type = String(data.schoolType || data.school_type || "OAV").trim();
+            const city = String(data.city || "").trim();
+            const school = String(data.school || "").trim();
+
+            if (!/^[A-Za-z .'-]{2,80}$/.test(full_name) ||
+                !/^[6-9]\d{9}$/.test(mobile) ||
+                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+                !/^(VI|VII|VIII|IX|X)$/i.test(student_class) ||
+                !city) {
+                const err = new Error("Please provide valid student enrollment details.");
+                err.status = 400;
+                throw err;
+            }
+
+            // Prevent duplicate enrollments for the same mobile number or email
+            const existingRes = await sbFetch(
+                `students?or=(mobile.eq.${encodeURIComponent(mobile)},email.eq.${encodeURIComponent(email)})&order=id.desc&limit=1&select=*`
+            );
+            if (existingRes.ok) {
+                const existingList = await existingRes.json().catch(() => []);
+                const existing = existingList && existingList[0];
+                if (existing) {
+                    if (existing.status === "active" || existing.status === "verified") {
+                        const err = new Error("An active student account is already registered with this mobile number or email. Please log in directly to your study room dashboard.");
+                        err.status = 409;
+                        throw err;
+                    }
+                    // Reuse pending enrollment instead of duplicating rows
+                    await sbFetch(`students?enrollment_id=eq.${encodeURIComponent(existing.enrollment_id)}`, {
+                        method: "PATCH",
+                        body: JSON.stringify({ full_name, student_class, school_type, city, school })
+                    }).catch(() => {});
+                    const updatedStudent = { ...existing, full_name, student_class, school_type, city, school };
+                    localStorage.setItem("oav_current_enrollment", existing.enrollment_id);
+                    localStorage.setItem("oav_current_student", JSON.stringify(updatedStudent));
+                    return { success: true, enrollmentId: existing.enrollment_id, student: updatedStudent, updated: true };
+                }
+            }
+
             const enrollment_id = data.enrollmentId || data.enrollment_id || generateEnrollmentId();
             const payload = {
                 enrollment_id,
-                full_name: String(data.name || data.fullName || data.full_name || "").trim(),
-                mobile: String(data.mobile || "").trim(),
-                email: String(data.email || "").trim(),
-                student_class: String(data.class || data.studentClass || data.student_class || "VI").trim(),
-                school_type: String(data.schoolType || data.school_type || "OAV").trim(),
-                city: String(data.city || "").trim(),
-                school: String(data.school || "").trim(),
+                full_name,
+                mobile,
+                email,
+                student_class,
+                school_type,
+                city,
+                school,
                 status: "pending_payment"
             };
 
@@ -111,8 +232,10 @@
             });
 
             if (!res.ok) {
-                const err = await res.json().catch(() => ({ message: "Enrollment failed" }));
-                throw new Error(err.message || "Failed to create student in Supabase.");
+                const errData = await res.json().catch(() => ({ message: "Enrollment failed" }));
+                const err = new Error(errData.message || "Failed to create student in Supabase.");
+                err.status = res.status || 400;
+                throw err;
             }
 
             const result = await res.json();
@@ -122,7 +245,7 @@
             return { success: true, enrollmentId: enrollment_id, student };
         },
 
-        // 2. Submit Payment Claim (Supports UTR, Screenshot proof, or both)
+        // 2. Submit Payment Claim (Schema-safe retries + Google Drive backup)
         async submitPayment(data) {
             const rawTx = String(data.transactionId || data.transaction_id || "").trim();
             const rawScreenshot = typeof data.paymentScreenshot === "string" ? data.paymentScreenshot : (typeof data.payment_screenshot === "string" ? data.payment_screenshot : "");
@@ -134,10 +257,12 @@
             }
 
             const enrollment_id = String(data.enrollmentId || data.enrollment_id || "").trim();
+            if (!enrollment_id) {
+                throw new Error("Missing Enrollment ID. Please complete registration first.");
+            }
+
             const payment_date = String(data.paymentDate || data.payment_date || new Date().toISOString().slice(0, 10));
             const payment_method = String(data.paymentMethod || data.payment_method || "quickupi").trim();
-
-            // Safe fallback unique reference for database integrity if student provided screenshot without UTR
             const txnToSave = hasTx ? rawTx : `PROOF-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
             const payload = {
@@ -153,7 +278,6 @@
                 payload.payment_screenshot = rawScreenshot;
             }
 
-            // If Google Drive webhook URL is configured, auto-upload payment screenshot with Secret Key
             let driveFileUrl = null;
             const DEFAULT_DRIVE_WEBHOOK = "https://script.google.com/macros/s/AKfycbyi9sbhUiJSupYRo-KfXC5XDOwbO3Jt9rEQ2baq53K6c5wtYoDwCPs8OpXmJ88gwTuVKQ/exec";
             const webhookUrl = localStorage.getItem("oav_drive_webhook_url") || window.OAV_DRIVE_WEBHOOK_URL || DEFAULT_DRIVE_WEBHOOK;
@@ -172,7 +296,6 @@
                     if (dData && (dData.fileUrl || dData.webViewLink)) {
                         driveFileUrl = dData.fileUrl || dData.webViewLink;
                         payload.drive_file_url = driveFileUrl;
-                        // Supabase Free Tier Protection: Save only ~60-byte Drive URL instead of 2 MB raw base64!
                         payload.payment_screenshot = driveFileUrl;
                     }
                 } catch (dErr) {
@@ -180,68 +303,56 @@
                 }
             }
 
-            let res = await sbFetch("payments", {
-                method: "POST",
-                body: JSON.stringify(payload)
-            });
-
-            // If Supabase table does not yet have drive_file_url or payment_screenshot column, retry without that field
-            if (!res.ok) {
-                const errData = await res.json().catch(() => ({}));
-                if (errData && errData.message && (errData.message.includes("drive_file_url") || errData.message.includes("payment_screenshot"))) {
-                    if (errData.message.includes("drive_file_url")) delete payload.drive_file_url;
-                    if (errData.message.includes("payment_screenshot")) delete payload.payment_screenshot;
-                    res = await sbFetch("payments", {
-                        method: "POST",
-                        body: JSON.stringify(payload)
-                    });
-                }
+            // Schema-safe write: gracefully handles DBs missing drive_file_url / payment_screenshot columns
+            const writeResult = await sbWriteSchemaSafe("payments", "POST", payload);
+            if (!writeResult.ok) {
+                const errMsg = (writeResult.error && writeResult.error.message) || "Failed to record payment in Supabase.";
+                throw new Error(errMsg);
             }
 
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({ message: "Payment recording failed" }));
-                throw new Error(err.message || "Failed to record payment in Supabase.");
-            }
-
-            // Also cache screenshot locally under payment ID / enrollment key so Admin Panel can view it
             if (hasScreenshot) {
                 try {
-                    localStorage.setItem(`oav_payment_proof_${enrollment_id}`, rawScreenshot);
+                    localStorage.setItem(`oav_payment_proof_${enrollment_id}`, driveFileUrl || rawScreenshot);
                     const localPayments = JSON.parse(localStorage.getItem("oav_payments") || "[]");
-                    localPayments.push({
+                    localPayments.unshift({
                         enrollment_id,
                         transaction_id: txnToSave,
-                        payment_screenshot: rawScreenshot,
+                        payment_screenshot: driveFileUrl || rawScreenshot,
+                        drive_file_url: driveFileUrl || null,
                         amount: 500,
                         payment_date,
                         payment_method,
                         status: "pending_verification"
                     });
-                    localStorage.setItem("oav_payments", JSON.stringify(localPayments));
+                    localStorage.setItem("oav_payments", JSON.stringify(localPayments.slice(0, 20)));
                 } catch (e) { }
             }
 
-            await sbFetch(`students?enrollment_id=eq.${encodeURIComponent(payload.enrollment_id)}`, {
+            await sbFetch(`students?enrollment_id=eq.${encodeURIComponent(enrollment_id)}`, {
                 method: "PATCH",
                 body: JSON.stringify({ status: "payment_review" })
             }).catch(console.warn);
 
-            return { success: true, message: "Payment submitted for administrator verification." };
+            return {
+                success: true,
+                driveUploaded: Boolean(driveFileUrl),
+                driveFileUrl: driveFileUrl || null,
+                message: "Payment submitted for administrator verification."
+            };
         },
 
-        // 3. Student Login with Ultra-High-Level Security Gate
+        // 3. Student Login with Status Enforcement
         async loginStudent(enrollmentId, mobile) {
             const cleanId = String(enrollmentId || "").trim().toUpperCase();
             const cleanMobile = String(mobile || "").replace(/\D/g, "").slice(-10);
 
-            if (!cleanId) {
-                throw new Error("Please enter your Enrollment ID.");
-            }
+            if (!cleanId) throw new Error("Please enter your Enrollment ID.");
             if (!cleanMobile || cleanMobile.length !== 10) {
                 throw new Error("Please enter your registered 10-digit mobile number.");
             }
 
-            const res = await sbFetch(`students?or=(enrollment_id.eq.${cleanId},enrollment_id.eq.OAV-${cleanId})&mobile=eq.${cleanMobile}&select=*`);
+            const altId = cleanId.startsWith("OAV-") ? cleanId : `OAV-${cleanId}`;
+            const res = await sbFetch(`students?or=(enrollment_id.eq.${encodeURIComponent(cleanId)},enrollment_id.eq.${encodeURIComponent(altId)})&mobile=eq.${encodeURIComponent(cleanMobile)}&select=*`);
             if (!res.ok) throw new Error("Failed to connect to authentication server.");
 
             const students = await res.json();
@@ -251,28 +362,24 @@
 
             const student = students[0];
 
-            // SECURITY GATE: Prevent unauthorized access if payment is pending, under review, rejected, or suspended
             if (student.status === "payment_review" || student.status === "pending_verification") {
                 const err = new Error("⏳ Verification Pending: Your payment has been received and is currently under review by our admin team. Once approved in the admin control panel, you will be able to log in. Please try again in some time (usually 15-30 minutes).");
                 err.status = 403;
                 err.code = "PAYMENT_UNDER_REVIEW";
                 throw err;
             }
-
             if (student.status === "pending_payment") {
                 const err = new Error("💳 Payment Required: Please complete your ₹500 enrollment fee payment and submit your transaction ID on the homepage.");
                 err.status = 403;
                 err.code = "PAYMENT_REQUIRED";
                 throw err;
             }
-
             if (student.status === "rejected") {
                 const err = new Error("❌ Payment Rejected: Your payment claim could not be verified by the admin team. Please contact helpline at +91 89175 31123.");
                 err.status = 403;
                 err.code = "PAYMENT_REJECTED";
                 throw err;
             }
-
             if (student.status === "suspended") {
                 const err = new Error("⛔ Account Suspended: Your access has been paused by the administrator. Please contact helpline at +91 89175 31123.");
                 err.status = 403;
@@ -280,27 +387,40 @@
                 throw err;
             }
 
-            localStorage.setItem("oav_student_session", JSON.stringify(student));
-            localStorage.setItem("oav_current_student", JSON.stringify(student));
-            localStorage.setItem("oav_current_enrollment", student.enrollment_id);
-            return { success: true, student, redirect: "dashboard.html" };
+            const enriched = { ...student, roll_no: computeRollNo(student) };
+            localStorage.setItem("oav_student_session", JSON.stringify(enriched));
+            localStorage.setItem("oav_current_student", JSON.stringify(enriched));
+            localStorage.setItem("oav_current_enrollment", enriched.enrollment_id);
+            return { success: true, student: enriched, redirect: "dashboard.html" };
         },
 
-        // 4. Get Current Active Student Session
+        // 4. Refresh Current Student Session Against Live Database
         async getCurrentStudent() {
             const cached = localStorage.getItem("oav_student_session") || localStorage.getItem("oav_current_student");
             if (!cached) return null;
             try {
                 const local = JSON.parse(cached);
                 if (!local || !local.enrollment_id) return null;
-                const res = await sbFetch(`students?enrollment_id=eq.${local.enrollment_id}&select=*`);
+                const res = await sbFetch(`students?enrollment_id=eq.${encodeURIComponent(local.enrollment_id)}&select=*`);
                 if (res.ok) {
                     const list = await res.json();
                     if (list && list.length > 0) {
-                        const fresh = list[0];
+                        const fresh = { ...list[0], roll_no: computeRollNo(list[0]) };
+                        if (fresh.status !== "active" && fresh.status !== "verified") {
+                            localStorage.removeItem("oav_student_session");
+                            localStorage.removeItem("oav_current_student");
+                            localStorage.removeItem("oav_current_enrollment");
+                            return fresh;
+                        }
                         localStorage.setItem("oav_student_session", JSON.stringify(fresh));
                         localStorage.setItem("oav_current_student", JSON.stringify(fresh));
                         return fresh;
+                    } else {
+                        // Student record deleted from DB
+                        localStorage.removeItem("oav_student_session");
+                        localStorage.removeItem("oav_current_student");
+                        localStorage.removeItem("oav_current_enrollment");
+                        return null;
                     }
                 }
                 return local;
@@ -309,25 +429,58 @@
             }
         },
 
+        // 4b. Complete Student Dashboard Bundle (Student + Courses + Real Payments)
+        async getDashboardData() {
+            const student = await this.getCurrentStudent();
+            if (!student) return null;
+
+            const isActive = student.status === "active" || student.status === "verified";
+            const grade = String(student.student_class || "VI").toUpperCase();
+
+            const [cRes, pRes] = await Promise.all([
+                isActive ? sbFetch(`courses?published=eq.true&student_class=eq.${encodeURIComponent(grade)}&select=id,title,subject,description`).catch(() => null) : Promise.resolve(null),
+                sbFetch(`payments?enrollment_id=eq.${encodeURIComponent(student.enrollment_id)}&order=id.desc&select=amount,transaction_id,payment_date,payment_method,status`).catch(() => null)
+            ]);
+
+            let courses = [];
+            if (isActive) {
+                if (cRes && cRes.ok) {
+                    courses = (await cRes.json().catch(() => [])) || [];
+                }
+                if (!courses.length) {
+                    courses = FALLBACK_COURSES[grade] || FALLBACK_COURSES["VI"];
+                }
+            }
+
+            let payments = [];
+            if (pRes && pRes.ok) {
+                payments = (await pRes.json().catch(() => [])) || [];
+            }
+
+            return {
+                authenticated: isActive,
+                student,
+                courses,
+                payments
+            };
+        },
+
         // 5. Get Lessons for a Grade
         async getLessons(studentClass) {
             const cleanClass = String(studentClass || "VI").toUpperCase();
-            const res = await sbFetch(`lessons?student_class=eq.${cleanClass}&order=position.asc,id.asc&select=*`);
+            const res = await sbFetch(`lessons?student_class=eq.${encodeURIComponent(cleanClass)}&order=position.asc,id.asc&select=*`);
             if (!res.ok) return [];
-            const lessons = await res.json();
-            return lessons || [];
+            return (await res.json().catch(() => [])) || [];
         },
 
         // 6. Get Study Notes for a Grade
         async getStudyNotes(studentClass) {
             const cleanClass = String(studentClass || "VI").toUpperCase();
-            const res = await sbFetch(`study_notes?student_class=eq.${cleanClass}&order=id.desc&select=*`);
+            const res = await sbFetch(`study_notes?student_class=eq.${encodeURIComponent(cleanClass)}&order=id.desc&select=*`);
             if (!res.ok) return [];
-            const notes = await res.json();
-            return notes || [];
+            return (await res.json().catch(() => [])) || [];
         },
 
-        // Alias for getNotes to ensure 100% compatibility across all study/watch scripts
         async getNotes(studentClass) {
             return this.getStudyNotes(studentClass);
         },
@@ -336,13 +489,20 @@
         async getAnnouncements() {
             const res = await sbFetch(`announcements?is_active=eq.true&order=created_at.desc&select=*`);
             if (!res.ok) return [];
-            const announcements = await res.json();
-            return announcements || [];
+            return (await res.json().catch(() => [])) || [];
         },
 
-        // 8. Record Lesson Progress
-        async saveProgress(enrollmentId, lessonId) {
+        // 8. Save or Unmark Lesson Progress
+        async saveProgress(enrollmentId, lessonId, completed = true) {
             if (!enrollmentId || !lessonId) return { success: true };
+            if (completed === false) {
+                await sbFetch(
+                    `lesson_progress?enrollment_id=eq.${encodeURIComponent(enrollmentId)}&lesson_id=eq.${Number(lessonId)}`,
+                    { method: "DELETE" }
+                ).catch(console.warn);
+                return { success: true, completed: false };
+            }
+
             const payload = {
                 enrollment_id: enrollmentId,
                 lesson_id: Number(lessonId),
@@ -353,10 +513,10 @@
                 prefer: "resolution=merge-duplicates",
                 body: JSON.stringify(payload)
             }).catch(console.warn);
-            return { success: true };
+            return { success: true, completed: true };
         },
 
-        // 8b. Retrieve Lesson Progress for Student Dashboard & Video Watch Page
+        // 8b. Retrieve Lesson Progress + Real Quiz History
         async getProgress(enrollmentId, studentClass) {
             const studentStr = localStorage.getItem("oav_current_student");
             const studentObj = studentStr ? JSON.parse(studentStr) : {};
@@ -364,27 +524,32 @@
             const targetGrade = String(studentClass || studentObj.student_class || "VI").toUpperCase();
 
             let completed_lesson_ids = [];
-            if (cleanId) {
-                const res = await sbFetch(`lesson_progress?enrollment_id=eq.${encodeURIComponent(cleanId)}&select=lesson_id`);
-                if (res.ok) {
-                    const rows = await res.json().catch(() => []);
-                    completed_lesson_ids = rows.map(r => r.lesson_id);
-                }
-            }
+            let quiz_results = [];
+            let totalLessons = 0;
 
-            // Fallback to local storage completed lessons
-            const localDone = JSON.parse(localStorage.getItem(`oav_done_${targetGrade}`) || '[]');
-            if (completed_lesson_ids.length === 0 && localDone.length > 0) {
-                completed_lesson_ids = localDone;
-            }
+            const [lpRes, qRes, lRes] = await Promise.all([
+                cleanId ? sbFetch(`lesson_progress?enrollment_id=eq.${encodeURIComponent(cleanId)}&select=lesson_id`).catch(() => null) : Promise.resolve(null),
+                cleanId ? sbFetch(`quiz_results?enrollment_id=eq.${encodeURIComponent(cleanId)}&order=id.desc&select=id,subject,score,total,created_at`).catch(() => null) : Promise.resolve(null),
+                sbFetch(`lessons?student_class=eq.${encodeURIComponent(targetGrade)}&select=id`).catch(() => null)
+            ]);
 
-            // Get total lessons count
-            let totalLessons = 18;
-            const lRes = await sbFetch(`lessons?student_class=eq.${targetGrade}&select=id`);
-            if (lRes.ok) {
+            if (lpRes && lpRes.ok) {
+                const rows = await lpRes.json().catch(() => []);
+                completed_lesson_ids = rows.map(r => r.lesson_id);
+            }
+            if (qRes && qRes.ok) {
+                quiz_results = (await qRes.json().catch(() => [])) || [];
+            }
+            if (lRes && lRes.ok) {
                 const lessons = await lRes.json().catch(() => []);
-                if (lessons && lessons.length > 0) totalLessons = lessons.length;
+                totalLessons = Array.isArray(lessons) ? lessons.length : 0;
             }
+
+            if (completed_lesson_ids.length === 0) {
+                const localDone = JSON.parse(localStorage.getItem(`oav_done_${targetGrade}`) || "[]");
+                if (localDone.length > 0) completed_lesson_ids = localDone;
+            }
+            if (totalLessons === 0) totalLessons = 18;
 
             const completedLessons = completed_lesson_ids.length;
             const percentage = totalLessons > 0 ? Math.min(100, Math.round((completedLessons / totalLessons) * 100)) : 0;
@@ -394,11 +559,33 @@
                 totalLessons,
                 completedLessons,
                 percentage,
-                quiz_results: []
+                quiz_results
             };
         },
 
-        // Update Student Photo in Supabase Cloud (Lean Storage: Store Drive URL to protect Supabase 500MB free quota)
+        // 8c. Save Quiz Result
+        async saveQuizResult(data) {
+            const studentStr = localStorage.getItem("oav_current_student");
+            const studentObj = studentStr ? JSON.parse(studentStr) : {};
+            const enrollment_id = data.enrollmentId || data.enrollment_id || studentObj.enrollment_id;
+            const student_class = String(data.class || data.student_class || studentObj.student_class || "VI").toUpperCase();
+            const subject = String(data.subject || "Comprehensive").slice(0, 100);
+            const score = Number(data.score) || 0;
+            const total = Number(data.total) || 1;
+
+            if (enrollment_id) {
+                await sbWriteSchemaSafe("quiz_results", "POST", {
+                    enrollment_id,
+                    student_class,
+                    subject,
+                    score,
+                    total
+                });
+            }
+            return { success: true, score, total, percentage: Math.round((score / total) * 100) };
+        },
+
+        // 9. Update Student Photo (Schema-safe)
         async updateStudentPhoto(enrollmentId, photo, drivePhotoUrl) {
             if (!enrollmentId) return { success: false, error: "No enrollment ID" };
             const cleanId = String(enrollmentId).trim().toUpperCase();
@@ -409,18 +596,7 @@
                 patchPayload.drive_photo_url = drivePhotoUrl;
             }
 
-            let pRes = await sbFetch(`students?enrollment_id=eq.${encodeURIComponent(cleanId)}`, {
-                method: "PATCH",
-                body: JSON.stringify(patchPayload)
-            });
-
-            // If table doesn't have drive_photo_url column yet, retry with photo only
-            if (!pRes.ok && drivePhotoUrl) {
-                await sbFetch(`students?enrollment_id=eq.${encodeURIComponent(cleanId)}`, {
-                    method: "PATCH",
-                    body: JSON.stringify({ photo: photoToStore })
-                }).catch(console.warn);
-            }
+            await sbWriteSchemaSafe(`students?enrollment_id=eq.${encodeURIComponent(cleanId)}`, "PATCH", patchPayload);
 
             try {
                 const localStudents = JSON.parse(localStorage.getItem("oav_students") || "[]");
@@ -435,358 +611,51 @@
             } catch (e) { }
 
             return { success: true, photo, drivePhotoUrl };
-        },
-
-        // 9. Complete Admin Operations
-        async getAdminOverview() {
-            const [sRes, pRes, lRes, nRes] = await Promise.all([
-                sbFetch("students?select=status"),
-                sbFetch("payments?select=amount,status"),
-                sbFetch("lessons?select=id"),
-                sbFetch("study_notes?select=id")
-            ]);
-            const students = (await sRes.json().catch(() => [])) || [];
-            const payments = (await pRes.json().catch(() => [])) || [];
-            const lessons = (await lRes.json().catch(() => [])) || [];
-            const notes = (await nRes.json().catch(() => [])) || [];
-
-            const totalStudents = students.length;
-            const activeStudents = students.filter(s => s.status === "active").length;
-            const pendingPayments = payments.filter(p => p.status === "pending_verification").length;
-            const paymentReview = students.filter(s => s.status === "payment_review" || s.status === "pending_payment").length;
-            const verifiedRevenue = payments.filter(p => p.status === "verified").reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-
-            return {
-                totalStudents,
-                activeStudents,
-                pendingPayments,
-                paymentReview,
-                verifiedRevenue,
-                totalLessons: lessons.length,
-                totalNotes: notes.length
-            };
-        },
-
-        async getAdminPayments() {
-            const [pRes, sRes] = await Promise.all([
-                sbFetch("payments?order=id.desc&select=*"),
-                sbFetch("students?select=enrollment_id,full_name,mobile,student_class,school,city,photo")
-            ]);
-            const payments = (await pRes.json().catch(() => [])) || [];
-            const students = (await sRes.json().catch(() => [])) || [];
-            const studentMap = {};
-            students.forEach(s => { studentMap[s.enrollment_id] = s; });
-
-            const formatted = payments.map(p => {
-                const s = studentMap[p.enrollment_id] || {};
-                const localPhoto = localStorage.getItem(`oav_student_photo_${String(p.enrollment_id || '').trim().toUpperCase()}`);
-                return {
-                    ...p,
-                    photo: s.photo || localPhoto || null,
-                    full_name: s.full_name || "Enrolled Student",
-                    mobile: s.mobile || "-",
-                    student_class: s.student_class || "-",
-                    school: s.school || "-",
-                    city: s.city || "-"
-                };
-            });
-            return { payments: formatted };
-        },
-
-        async getAdminStudents() {
-            const [sRes, pRes] = await Promise.all([
-                sbFetch("students?order=id.desc&select=*"),
-                sbFetch("payments?order=id.desc&select=*")
-            ]);
-            const students = (await sRes.json().catch(() => [])) || [];
-            const payments = (await pRes.json().catch(() => [])) || [];
-            const formatted = students.map(s => {
-                const p = payments.find(pay => pay.enrollment_id === s.enrollment_id);
-                const localPhoto = localStorage.getItem(`oav_student_photo_${String(s.enrollment_id || '').trim().toUpperCase()}`);
-                return {
-                    ...s,
-                    photo: s.photo || localPhoto || null,
-                    payment_status: p ? p.status : (s.status === "active" ? "verified" : "unpaid"),
-                    transaction_id: p ? p.transaction_id : null,
-                    amount: p ? p.amount : null,
-                    payment_id: p ? p.id : null
-                };
-            });
-            return { students: formatted };
-        },
-
-        async getAdminLessons() {
-            const res = await sbFetch("lessons?order=student_class.asc,position.asc,id.asc&select=*");
-            const lessons = (await res.json().catch(() => [])) || [];
-            return { lessons };
-        },
-
-        async getAdminNotes() {
-            const res = await sbFetch("study_notes?order=student_class.asc,id.desc&select=*");
-            const notes = (await res.json().catch(() => [])) || [];
-            return { notes };
-        },
-
-        async verifyPaymentById(paymentId) {
-            const pRes = await sbFetch(`payments?id=eq.${paymentId}&select=*`);
-            const payments = await pRes.json().catch(() => []);
-            if (payments && payments.length > 0) {
-                const p = payments[0];
-                await Promise.all([
-                    sbFetch(`payments?id=eq.${paymentId}`, {
-                        method: "PATCH",
-                        body: JSON.stringify({ status: "verified", verified_at: new Date().toISOString() })
-                    }),
-                    sbFetch(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}`, {
-                        method: "PATCH",
-                        body: JSON.stringify({ status: "active" })
-                    })
-                ]);
-            }
-            return { success: true };
-        },
-
-        async rejectPaymentById(paymentId, reason) {
-            const pRes = await sbFetch(`payments?id=eq.${paymentId}&select=*`);
-            const payments = await pRes.json().catch(() => []);
-            if (payments && payments.length > 0) {
-                const p = payments[0];
-                await Promise.all([
-                    sbFetch(`payments?id=eq.${paymentId}`, {
-                        method: "PATCH",
-                        body: JSON.stringify({ status: "rejected" })
-                    }),
-                    sbFetch(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}`, {
-                        method: "PATCH",
-                        body: JSON.stringify({ status: "rejected" })
-                    })
-                ]);
-            }
-            return { success: true };
-        },
-
-        async setStudentStatus(idOrEnrollment, status) {
-            const query = isNaN(idOrEnrollment) ? `enrollment_id=eq.${encodeURIComponent(idOrEnrollment)}` : `id=eq.${idOrEnrollment}`;
-            await sbFetch(`students?${query}`, {
-                method: "PATCH",
-                body: JSON.stringify({ status })
-            });
-            return { success: true };
-        },
-
-        async deleteStudent(idOrEnrollment) {
-            let enrollmentId = idOrEnrollment;
-            if (!isNaN(idOrEnrollment)) {
-                const sRes = await sbFetch(`students?id=eq.${idOrEnrollment}&select=enrollment_id`);
-                const s = await sRes.json().catch(() => []);
-                if (s && s[0]) enrollmentId = s[0].enrollment_id;
-            }
-            await Promise.all([
-                sbFetch(`payments?enrollment_id=eq.${encodeURIComponent(enrollmentId)}`, { method: "DELETE" }),
-                sbFetch(`lesson_progress?enrollment_id=eq.${encodeURIComponent(enrollmentId)}`, { method: "DELETE" }),
-                sbFetch(`quiz_results?enrollment_id=eq.${encodeURIComponent(enrollmentId)}`, { method: "DELETE" }),
-                sbFetch(`students?enrollment_id=eq.${encodeURIComponent(enrollmentId)}`, { method: "DELETE" })
-            ]);
-            return { success: true };
-        },
-
-        async addLesson(lessonData) {
-            const payload = {
-                student_class: lessonData.student_class || lessonData.studentClass || "VI",
-                subject: lessonData.subject || "General",
-                title: lessonData.title,
-                video_url: lessonData.video_url || lessonData.videoUrl,
-                lesson_type: lessonData.lesson_type || lessonData.lessonType || "video",
-                description: lessonData.description || ""
-            };
-            const res = await sbFetch("lessons", {
-                method: "POST",
-                body: JSON.stringify(payload)
-            });
-            if (!res.ok) {
-                const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.message || "Failed to publish lesson to Supabase.");
-            }
-            return { success: true };
-        },
-
-        async deleteLesson(lessonId) {
-            const res = await sbFetch(`lessons?id=eq.${lessonId}`, { method: "DELETE" });
-            if (!res.ok) throw new Error("Failed to delete lesson from Supabase.");
-            return { success: true };
-        },
-
-        async addStudyNote(noteData) {
-            const payload = {
-                student_class: noteData.student_class || noteData.studentClass || "VI",
-                subject: noteData.subject || "General",
-                title: noteData.title,
-                file_url: noteData.file_url || noteData.fileUrl || "",
-                content: noteData.content || ""
-            };
-            const res = await sbFetch("study_notes", {
-                method: "POST",
-                body: JSON.stringify(payload)
-            });
-            if (!res.ok) {
-                const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.message || "Failed to save study note to Supabase.");
-            }
-            return { success: true };
-        },
-
-        async deleteStudyNote(noteId) {
-            const res = await sbFetch(`study_notes?id=eq.${noteId}`, { method: "DELETE" });
-            if (!res.ok) throw new Error("Failed to delete note from Supabase.");
-            return { success: true };
-        },
-
-        async addAnnouncement(data) {
-            const payload = {
-                title: data.title,
-                message: data.message,
-                type: data.type || "general",
-                is_active: true
-            };
-            const res = await sbFetch("announcements", {
-                method: "POST",
-                body: JSON.stringify(payload)
-            });
-            if (!res.ok) {
-                const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.message || "Failed to broadcast announcement to Supabase.");
-            }
-            return { success: true };
         }
     };
 
     // --- Transparent Fetch Proxy for Vercel Serverless Execution ---
-    const nativeFetch = window.fetch;
     window.fetch = async function (input, init = {}) {
-        if (init.__supabase_direct) {
+        if (init && init.__supabase_direct) {
             return nativeFetch(input, init);
         }
 
-        let rawUrl = typeof input === "string" ? input : (input.url || "");
-        const url = rawUrl.replace(/^http:\/\/[^\/]+/, "").replace(/^https:\/\/[^\/]+/, "");
+        const rawUrl = typeof input === "string" ? input : (input && input.url ? input.url : "");
+        const url = rawUrl.replace(/^http:\/\/[^/]+/, "").replace(/^https:\/\/[^/]+/, "");
 
-        // Only intercept /api/ calls
         if (!url.startsWith("/api/")) {
             return nativeFetch(input, init);
         }
 
-        // Try local server first ONLY if running on localhost:3000
-        if (window.location.hostname === "localhost" && window.location.port === "3000") {
+        // On localhost:3000, hit the local Node server first
+        if ((window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && window.location.port === "3000") {
             try {
                 const localRes = await nativeFetch(input, init);
                 if (localRes.status !== 404 && localRes.status !== 502) {
                     return localRes;
                 }
-            } catch (e) {
-                // Local server down, fallback to Supabase
+            } catch (e) { }
+        }
+
+        // Security: Never authenticate admin in client JS — forward all /api/admin* calls to Vercel Serverless /api/admin
+        if (url === "/api/admin" || url.startsWith("/api/admin/") || url.startsWith("/api/admin?")) {
+            let targetUrl = rawUrl;
+            if (url.startsWith("/api/admin/")) {
+                const qIndex = url.indexOf("?");
+                const subPath = qIndex >= 0 ? url.slice("/api/admin/".length, qIndex) : url.slice("/api/admin/".length);
+                const extraQuery = qIndex >= 0 ? `&${url.slice(qIndex + 1)}` : "";
+                targetUrl = `/api/admin?route=${encodeURIComponent(subPath)}${extraQuery}`;
             }
+            return nativeFetch(targetUrl, { ...init, credentials: init.credentials || "include" });
         }
 
         const reqMethod = String(init.method || "GET").toUpperCase();
-
-        // Parse body if present
         let body = {};
         if (init.body) {
             try { body = typeof init.body === "string" ? JSON.parse(init.body) : init.body; } catch (e) { }
         }
 
         try {
-            // --- ULTRA-HIGH LEVEL SECURITY: Admin Authentication Gate ---
-            if (url.startsWith("/api/admin")) {
-                let token = "";
-                if (init.headers) {
-                    if (init.headers instanceof Headers) {
-                        token = init.headers.get("authorization") || init.headers.get("Authorization") || "";
-                    } else if (typeof init.headers === "object") {
-                        token = init.headers.authorization || init.headers.Authorization || "";
-                    }
-                }
-                token = token.replace(/^Bearer\s+/i, "").trim();
-                if (!token) {
-                    const sessionToken = (sessionStorage.getItem("oav_admin_token") || "").trim();
-                    if (sessionToken) token = sessionToken;
-                }
-                if (!token || token !== "oav-mantra.2026") {
-                    return jsonResponse({ error: "Administrator authentication required. Access denied." }, 401);
-                }
-            }
-
-            // --- ADMIN ROUTES ---
-            if (url.startsWith("/api/admin/overview")) {
-                const overview = await SupabaseAPI.getAdminOverview();
-                return jsonResponse(overview, 200);
-            }
-            if (url.startsWith("/api/admin/payments") && reqMethod === "GET") {
-                const payments = await SupabaseAPI.getAdminPayments();
-                return jsonResponse(payments, 200);
-            }
-            if (url.startsWith("/api/admin/students") && reqMethod === "GET") {
-                const students = await SupabaseAPI.getAdminStudents();
-                return jsonResponse(students, 200);
-            }
-            if (url.startsWith("/api/admin/lessons") && reqMethod === "GET") {
-                const lessons = await SupabaseAPI.getAdminLessons();
-                return jsonResponse(lessons, 200);
-            }
-            if (url.startsWith("/api/admin/notes") && reqMethod === "GET") {
-                const notes = await SupabaseAPI.getAdminNotes();
-                return jsonResponse(notes, 200);
-            }
-            if (url.includes("/verify") && reqMethod === "POST") {
-                const match = url.match(/\/payments\/([^\/]+)\/verify/);
-                const id = match ? match[1] : (body.paymentId || body.enrollmentId);
-                await SupabaseAPI.verifyPaymentById(id);
-                return jsonResponse({ success: true }, 200);
-            }
-            if (url.includes("/reject") && reqMethod === "POST") {
-                const match = url.match(/\/payments\/([^\/]+)\/reject/);
-                const id = match ? match[1] : body.paymentId;
-                await SupabaseAPI.rejectPaymentById(id, body.reason);
-                return jsonResponse({ success: true }, 200);
-            }
-            if (url.includes("/status") && reqMethod === "POST") {
-                const match = url.match(/\/students\/([^\/]+)\/status/);
-                const id = match ? match[1] : body.studentId;
-                await SupabaseAPI.setStudentStatus(id, body.status);
-                return jsonResponse({ success: true }, 200);
-            }
-            if (url.startsWith("/api/admin/students/") && reqMethod === "DELETE") {
-                const parts = url.split("/");
-                const id = decodeURIComponent(parts[parts.length - 1]);
-                await SupabaseAPI.deleteStudent(id);
-                return jsonResponse({ success: true }, 200);
-            }
-            if (url.startsWith("/api/admin/lessons") && reqMethod === "POST") {
-                await SupabaseAPI.addLesson(body);
-                return jsonResponse({ success: true }, 201);
-            }
-            if (url.startsWith("/api/admin/lessons/") && reqMethod === "DELETE") {
-                const parts = url.split("/");
-                const id = parts[parts.length - 1];
-                await SupabaseAPI.deleteLesson(id);
-                return jsonResponse({ success: true }, 200);
-            }
-            if (url.startsWith("/api/admin/notes") && reqMethod === "POST") {
-                await SupabaseAPI.addStudyNote(body);
-                return jsonResponse({ success: true }, 201);
-            }
-            if (url.startsWith("/api/admin/notes/") && reqMethod === "DELETE") {
-                const parts = url.split("/");
-                const id = parts[parts.length - 1];
-                await SupabaseAPI.deleteStudyNote(id);
-                return jsonResponse({ success: true }, 200);
-            }
-            if (url.startsWith("/api/admin/announcements") && reqMethod === "POST") {
-                await SupabaseAPI.addAnnouncement(body);
-                return jsonResponse({ success: true }, 201);
-            }
-
-            // --- STUDENT & PUBLIC ROUTES ---
             if (url.startsWith("/api/enroll")) {
                 const res = await SupabaseAPI.enrollStudent(body);
                 return jsonResponse(res, 201);
@@ -799,21 +668,35 @@
                 const res = await SupabaseAPI.loginStudent(body.enrollmentId || body.enrollment_id, body.mobile);
                 return jsonResponse(res, 200);
             }
-            if (url.startsWith("/api/dashboard") || url.startsWith("/api/student/me")) {
+            if (url.startsWith("/api/student/logout")) {
+                localStorage.removeItem("oav_current_student");
+                localStorage.removeItem("oav_student_session");
+                localStorage.removeItem("oav_current_enrollment");
+                return jsonResponse({ success: true }, 200);
+            }
+            if (url.startsWith("/api/student/me")) {
                 const student = await SupabaseAPI.getCurrentStudent();
-                if (!student) return jsonResponse({ error: "Unauthorized" }, 401);
-                return jsonResponse({ student, payments: [] }, 200);
+                if (!student) return jsonResponse({ authenticated: false, error: "Unauthorized" }, 401);
+                if (student.status !== "active" && student.status !== "verified") {
+                    return jsonResponse({ authenticated: false, status: student.status, error: "Your account is not active." }, 403);
+                }
+                return jsonResponse({ authenticated: true, student }, 200);
+            }
+            if (url.startsWith("/api/dashboard")) {
+                const dash = await SupabaseAPI.getDashboardData();
+                if (!dash) return jsonResponse({ error: "Unauthorized" }, 401);
+                return jsonResponse(dash, 200);
             }
             if (url.startsWith("/api/student/photo") && reqMethod === "POST") {
                 const saved = JSON.parse(localStorage.getItem("oav_current_student") || "{}");
                 const targetId = body.enrollmentId || body.enrollment_id || saved.enrollment_id;
                 const photo = body.photo || body.highResPhoto;
-                let driveUploaded = false;
-                let driveFileUrl = null;
+                let driveFileUrl = body.driveFileUrl || body.drive_photo_url || null;
+                let driveUploaded = Boolean(driveFileUrl);
 
                 const DEFAULT_DRIVE_WEBHOOK = "https://script.google.com/macros/s/AKfycbyi9sbhUiJSupYRo-KfXC5XDOwbO3Jt9rEQ2baq53K6c5wtYoDwCPs8OpXmJ88gwTuVKQ/exec";
                 const webhookUrl = localStorage.getItem("oav_drive_webhook_url") || window.OAV_DRIVE_WEBHOOK_URL || DEFAULT_DRIVE_WEBHOOK;
-                if (webhookUrl && webhookUrl.startsWith("https://script.google.com/") && photo) {
+                if (!driveFileUrl && webhookUrl && webhookUrl.startsWith("https://script.google.com/") && photo) {
                     try {
                         const dData = await relayToGoogleDrive(webhookUrl, {
                             action: "upload_photo",
@@ -835,41 +718,44 @@
                 if (targetId && photo) {
                     await SupabaseAPI.updateStudentPhoto(targetId, photo, driveFileUrl);
                 }
-                return jsonResponse({ success: true, photo, driveUploaded, driveFileUrl }, 200);
+                return jsonResponse({ success: true, photo: driveFileUrl || photo, driveUploaded, driveFileUrl }, 200);
             }
             if (url.startsWith("/api/lessons")) {
                 const params = new URLSearchParams(url.includes("?") ? url.slice(url.indexOf("?")) : "");
                 const studentClass = params.get("class") || "VI";
                 const lessons = await SupabaseAPI.getLessons(studentClass);
-                return jsonResponse(lessons, 200);
+                return jsonResponse({ lessons, studentClass }, 200);
             }
             if (url.startsWith("/api/notes")) {
                 const params = new URLSearchParams(url.includes("?") ? url.slice(url.indexOf("?")) : "");
                 const studentClass = params.get("class") || "VI";
                 const notes = await SupabaseAPI.getStudyNotes(studentClass);
-                return jsonResponse(notes, 200);
+                return jsonResponse({ notes, studentClass }, 200);
             }
             if (url.startsWith("/api/announcements")) {
                 const announcements = await SupabaseAPI.getAnnouncements();
-                return jsonResponse(announcements, 200);
+                return jsonResponse({ announcements }, 200);
             }
             if (url.startsWith("/api/progress")) {
+                const studentObj = JSON.parse(localStorage.getItem("oav_current_student") || "{}");
                 if (reqMethod === "GET") {
-                    const studentObj = JSON.parse(localStorage.getItem("oav_current_student") || "{}");
                     const progressData = await SupabaseAPI.getProgress(studentObj.enrollment_id, studentObj.student_class);
                     return jsonResponse(progressData, 200);
                 } else {
-                    const studentObj = JSON.parse(localStorage.getItem("oav_current_student") || "{}");
                     const eId = body.enrollmentId || body.enrollment_id || studentObj.enrollment_id;
                     const lId = body.lessonId || body.lesson_id;
-                    await SupabaseAPI.saveProgress(eId, lId);
-                    return jsonResponse({ success: true }, 200);
+                    const completed = body.completed !== false;
+                    await SupabaseAPI.saveProgress(eId, lId, completed);
+                    return jsonResponse({ success: true, completed }, 200);
                 }
             }
-
+            if (url.startsWith("/api/quiz") && reqMethod === "POST") {
+                const res = await SupabaseAPI.saveQuizResult(body);
+                return jsonResponse(res, 200);
+            }
         } catch (apiErr) {
             console.warn("Supabase API Bridge fallback error:", apiErr);
-            const status = apiErr.status || (apiErr.code === "PAYMENT_UNDER_REVIEW" || apiErr.code === "PAYMENT_REQUIRED" || apiErr.code === "PAYMENT_REJECTED" || apiErr.code === "ACCOUNT_SUSPENDED" ? 403 : 400);
+            const status = apiErr.status || (["PAYMENT_UNDER_REVIEW", "PAYMENT_REQUIRED", "PAYMENT_REJECTED", "ACCOUNT_SUSPENDED"].includes(apiErr.code) ? 403 : 400);
             return jsonResponse({ error: apiErr.message || "Operation failed", code: apiErr.code }, status);
         }
 
@@ -877,5 +763,5 @@
     };
 
     window.OAV_SUPABASE = SupabaseAPI;
-    console.log("⚡ OAV Mantra Universal Supabase API Bridge Ready (Target: bnlymzocydhmpuzmiwlz).");
+    console.log("⚡ OAV Mantra Universal Supabase API Bridge Ready.");
 })();

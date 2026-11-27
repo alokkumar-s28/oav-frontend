@@ -1,5 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /api/
 Allow: /favicon.ico
 Allow: /favicon.png
 Allow: /apple-touch-icon.png
@@ -12,11 +15,16 @@ Allow: /sitemap.xml
 
 User-agent: Googlebot
 Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /api/
 
 User-agent: Googlebot-Image
 Allow: /
 
 User-agent: Bingbot
 Allow: /
+Disallow: /admin
+Disallow: /admin.html
 
 Sitemap: https://oavmantra.vercel.app/sitemap.xml

@@ -844,8 +844,9 @@ async function loadAnnouncements() {
         const res = await fetch(`${API_BASE}/api/announcements`);
         if (res.ok) {
             const data = await res.json();
-            if (data.announcements && data.announcements.length > 0) {
-                const latest = data.announcements[0];
+            const list = Array.isArray(data) ? data : (data.announcements || []);
+            if (list.length > 0) {
+                const latest = list[0];
                 textEl.innerHTML = `<i class="fas fa-bullhorn"></i> <strong>${escapeHtml(latest.title)}:</strong> ${escapeHtml(latest.message)}`;
             }
         }
@@ -1209,6 +1210,15 @@ if (enrollmentForm) {
                 if (data.enrollmentId) currentEnrollmentId = data.enrollmentId;
             } else {
                 const data = await res.json().catch(() => ({}));
+                if (res.status !== 404 && res.status !== 502) {
+                    showToast(data.error || 'Please check your enrollment details and try again.', 'error');
+                    const submitBtn = enrollmentForm ? enrollmentForm.querySelector('button[type="submit"]') : null;
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = '<i class="fas fa-check-circle"></i> Register & Proceed to Payment';
+                    }
+                    return;
+                }
                 console.warn('Backend enrollment note:', data.error);
             }
         } catch (netErr) {
@@ -1242,9 +1252,9 @@ if (enrollmentForm) {
         successMessage.style.display = 'block';
         successMessageText.innerHTML = `
             <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 16px; margin: 16px 0; text-align: left; font-size: 0.95rem; line-height: 1.8;">
-                <strong>Enrollment ID:</strong> <span style="color: var(--secondary); font-family: monospace; font-size: 1.1rem; font-weight: 800;">${currentEnrollmentId}</span><br>
+                <strong>Enrollment ID:</strong> <span style="color: var(--secondary); font-family: monospace; font-size: 1.1rem; font-weight: 800;">${escapeHtml(currentEnrollmentId)}</span><br>
                 <strong>Student:</strong> ${escapeHtml(name)}<br>
-                <strong>Class:</strong> Class ${studentClass} (${payload.city})<br>
+                <strong>Class:</strong> Class ${escapeHtml(studentClass)} (${escapeHtml(payload.city)})<br>
                 <strong>Registration Fee:</strong> <span style="color: var(--accent); font-weight: 800;">₹500</span>
             </div>
             <p style="color: var(--text-muted); font-size: 0.9rem;">Your details are recorded. Click below to complete fee verification.</p>
@@ -1358,6 +1368,8 @@ if (paymentForm) {
         submitPaymentBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting Payment...';
         submitPaymentBtn.disabled = true;
 
+        let driveFileUrl = '';
+        let driveUploaded = false;
         try {
             const res = await fetch(`${API_BASE}/api/payments`, {
                 method: 'POST',
@@ -1381,6 +1393,9 @@ if (paymentForm) {
                     submitPaymentBtn.disabled = false;
                     return;
                 }
+            } else {
+                driveFileUrl = data.driveFileUrl || '';
+                driveUploaded = Boolean(data.driveUploaded || driveFileUrl);
             }
         } catch (netErr) {
             console.info('Backend unreachable, saving payment claim locally:', netErr.message);
@@ -1416,7 +1431,8 @@ if (paymentForm) {
                 studentName: currentStudentName,
                 transactionId: tx || '(Screenshot attached)',
                 hasScreenshot: hasScreenshot,
-                paymentScreenshot: paymentScreenshotData || '',
+                paymentScreenshot: driveUploaded ? '' : (paymentScreenshotData || ''),
+                driveFileUrl: driveFileUrl,
                 paymentDate: pDate,
                 paymentMethod: method
             });

@@ -37,6 +37,18 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]
 );
 
+function safeExternalUrl(url) {
+    const str = String(url || "").trim();
+    return /^https?:\/\//i.test(str) ? str : "";
+}
+
+function safeMediaUrl(url) {
+    const str = String(url || "").trim();
+    if (/^https?:\/\//i.test(str) || /^\//.test(str)) return str;
+    if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(str)) return str;
+    return "";
+}
+
 function formatDriveImageUrl(url) {
     if (!url || typeof url !== "string") return "";
     if (url.startsWith("data:image/") || url.startsWith("blob:")) return url;
@@ -87,7 +99,8 @@ function getStudentRollNo(student) {
     if (student.roll_no) return String(student.roll_no).padStart(2, "0");
     const rawId = String(student.enrollment_id || "").trim().toUpperCase();
     if (ENROLLMENT_ROLL_MAP[rawId]) return ENROLLMENT_ROLL_MAP[rawId];
-    if (student.id && !isNaN(Number(student.id))) return String(student.id).padStart(2, "0");
+    const numId = Number(student.id);
+    if (numId && !isNaN(numId)) return String(numId <= 32 ? numId + 32 : numId).padStart(2, "0");
     return "—";
 }
 
@@ -106,17 +119,19 @@ function extractYouTubeId(url) {
 async function adminFetch(url, options = {}) {
     let token = adminTokenInput ? adminTokenInput.value.trim() : '';
     if (!token) {
-        token = sessionStorage.getItem("oav_admin_token");
+        token = (sessionStorage.getItem("oav_admin_token") || "").trim();
         if (token && adminTokenInput) adminTokenInput.value = token;
     }
-    if (!token) throw new Error("Please enter your administrator password.");
+
+    const headers = { ...(options.headers || {}) };
+    if (token && !headers.Authorization && !headers.authorization) {
+        headers.Authorization = `Bearer ${token}`;
+    }
 
     const res = await fetch(`${API_BASE}${url}`, {
         ...options,
-        headers: {
-            Authorization: `Bearer ${token}`,
-            ...(options.headers || {})
-        }
+        credentials: "include",
+        headers
     });
 
     let data;
@@ -137,8 +152,6 @@ function updateAdminInspectorVisibility(isUnlocked) {
     if (videoQuickVisit && videoQuickVisit.parentElement) videoQuickVisit.parentElement.style.display = isUnlocked ? "flex" : "none";
     if (noteQuickVisit && noteQuickVisit.parentElement) noteQuickVisit.parentElement.style.display = isUnlocked ? "flex" : "none";
 }
-
-const ADMIN_MASTER_KEY = "oav-mantra.2026";
 
 function showAdminDashboard() {
     const gate = document.getElementById("adminLoginGate");
@@ -174,45 +187,55 @@ function hideLoginError() {
     if (errBox) errBox.style.display = "none";
 }
 
-// --- Load Admin Records ---
-async function loadAdminData(explicitToken) {
+// --- Load Admin Records (Strictly Server-Verified) ---
+async function loadAdminData(explicitToken, useExistingCookieSession = false) {
     const loginInput = document.getElementById("adminLoginPasswordInput");
+    const contentVisible = document.getElementById("adminDashboardContent")?.style.display === "block";
     let token = typeof explicitToken === "string" ? explicitToken.trim() : "";
     if (!token && loginInput) token = loginInput.value.trim();
     if (!token && adminTokenInput) token = adminTokenInput.value.trim();
     if (!token) token = (sessionStorage.getItem("oav_admin_token") || "").trim();
 
-    // STRICT AUTHENTICATION GATE: Immediately reject any invalid password
-    if (!token || token !== ADMIN_MASTER_KEY) {
+    if (!token && !useExistingCookieSession && !contentVisible) {
         sessionStorage.removeItem("oav_admin_token");
         hideAdminDashboard();
-        showLoginError("❌ Access Denied: Incorrect administrator password.");
-        if (loginInput) {
-            loginInput.value = "";
-            loginInput.focus();
-        }
-        if (adminTokenInput) adminTokenInput.value = "";
+        showLoginError("❌ Access Denied: Please enter your administrator password.");
+        if (loginInput) loginInput.focus();
         return;
     }
 
     hideLoginError();
     if (statusMessage) {
         statusMessage.style.color = "#2563eb";
-        statusMessage.textContent = "Verifying credentials & loading secure records...";
+        statusMessage.textContent = "Verifying credentials on server & loading records...";
     }
 
     try {
+        const reqOpts = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+
+        // Issue HttpOnly signed session cookie when available
+        if (token) {
+            await fetch(`${API_BASE}/api/admin/login`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({ password: token })
+            }).catch(() => null);
+        }
+
         const [overview, paymentsRes, studentsRes, lessonsRes, notesRes] = await Promise.all([
-            adminFetch("/api/admin/overview", { headers: { Authorization: `Bearer ${token}` } }),
-            adminFetch("/api/admin/payments", { headers: { Authorization: `Bearer ${token}` } }),
-            adminFetch("/api/admin/students", { headers: { Authorization: `Bearer ${token}` } }),
-            adminFetch("/api/admin/lessons", { headers: { Authorization: `Bearer ${token}` } }),
-            adminFetch("/api/admin/notes", { headers: { Authorization: `Bearer ${token}` } })
+            adminFetch("/api/admin/overview", reqOpts),
+            adminFetch("/api/admin/payments", reqOpts),
+            adminFetch("/api/admin/students", reqOpts),
+            adminFetch("/api/admin/lessons", reqOpts),
+            adminFetch("/api/admin/notes", reqOpts)
         ]);
 
-        // Authentication verified! Now and only now save session and reveal dashboard
-        sessionStorage.setItem("oav_admin_token", ADMIN_MASTER_KEY);
-        if (adminTokenInput) adminTokenInput.value = ADMIN_MASTER_KEY;
+        // Server verified! Reveal dashboard and keep Bearer token in sessionStorage for API calls
+        if (token) {
+            sessionStorage.setItem("oav_admin_token", token);
+            if (adminTokenInput) adminTokenInput.value = token;
+        }
         if (loginInput) loginInput.value = "";
         showAdminDashboard();
 
@@ -237,7 +260,12 @@ async function loadAdminData(explicitToken) {
     } catch (err) {
         sessionStorage.removeItem("oav_admin_token");
         hideAdminDashboard();
-        showLoginError("❌ Authentication Failed: " + (err.message || "Invalid administrator credentials."));
+        showLoginError("❌ Access Denied: " + (err.message || "Incorrect administrator password."));
+        if (loginInput) {
+            loginInput.value = "";
+            loginInput.focus();
+        }
+        if (adminTokenInput) adminTokenInput.value = "";
         if (statusMessage) {
             statusMessage.style.color = "#dc2626";
             statusMessage.textContent = "❌ " + (err.message || "Invalid administrator credentials.");
@@ -389,19 +417,20 @@ function renderView() {
                 </thead>
                 <tbody>
                     ${filtered.map(p => {
-            const pPhoto = getRecordPhoto(p);
-            const pDrivePhoto = getRecordDrivePhoto(p);
+            const pPhoto = safeMediaUrl(getRecordPhoto(p));
+            const pDrivePhoto = safeExternalUrl(getRecordDrivePhoto(p));
             const hasPPhoto = Boolean(pPhoto);
-            const proofImg = formatDriveImageUrl(p.payment_screenshot || p.drive_file_url || '');
+            const proofImg = safeMediaUrl(formatDriveImageUrl(p.payment_screenshot || p.drive_file_url || ''));
+            const safeDriveProof = safeExternalUrl(p.drive_file_url || '');
             const hasScreenshot = Boolean(proofImg);
-            const hasDrive = Boolean(p.drive_file_url);
+            const hasDrive = Boolean(safeDriveProof);
 
             return `
                         <tr>
                             <td>
                                 <div style="display:flex; align-items:center; gap:10px;">
-                                    <div style="width:38px; height:38px; min-width:38px; border-radius:50%; overflow:hidden; background:#e2e8f0; display:flex; align-items:center; justify-content:center; border:1.5px solid #cbd5e1; cursor:pointer;" onclick="${hasPPhoto ? `viewAdminStudentPhoto('${escapeHtml(p.full_name)}', '${pPhoto}', '${escapeHtml(pDrivePhoto || '')}')` : ''}" title="${hasPPhoto ? 'Click to view photo' : 'No photo uploaded'}">
-                                        ${hasPPhoto ? `<img src="${pPhoto}" alt="Photo" style="width:100%; height:100%; object-fit:cover;">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1rem;"></i>`}
+                                    <div style="width:38px; height:38px; min-width:38px; border-radius:50%; overflow:hidden; background:#e2e8f0; display:flex; align-items:center; justify-content:center; border:1.5px solid #cbd5e1; ${hasPPhoto ? 'cursor:pointer;' : ''}" ${hasPPhoto ? `data-action="view-student-photo" data-name="${escapeHtml(p.full_name)}" data-photo="${escapeHtml(pPhoto)}" data-drive="${escapeHtml(pDrivePhoto)}"` : ''} title="${hasPPhoto ? 'Click to view photo' : 'No photo uploaded'}">
+                                        ${hasPPhoto ? `<img src="${escapeHtml(pPhoto)}" alt="Photo" style="width:100%; height:100%; object-fit:cover;">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1rem;"></i>`}
                                     </div>
                                     <div>
                                         <strong>${escapeHtml(p.full_name)}</strong><br>
@@ -415,10 +444,10 @@ function renderView() {
                             <td>
                                 ${hasScreenshot ? `
                                     <div style="display:inline-flex; align-items:center; gap:6px;">
-                                        <button class="btn-admin btn-admin-primary" style="padding:4px 10px; font-size:0.8rem; display:inline-flex; align-items:center; gap:6px;" onclick="viewAdminPaymentScreenshot('${escapeHtml(p.full_name)}', '${proofImg}', '${escapeHtml(p.transaction_id || '')}', '${escapeHtml(p.enrollment_id)}', '${escapeHtml(p.drive_file_url || '')}')">
+                                        <button type="button" class="btn-admin btn-admin-primary" style="padding:4px 10px; font-size:0.8rem; display:inline-flex; align-items:center; gap:6px;" data-action="view-payment-proof" data-name="${escapeHtml(p.full_name)}" data-proof="${escapeHtml(proofImg)}" data-tx="${escapeHtml(p.transaction_id || '')}" data-enrollment="${escapeHtml(p.enrollment_id)}" data-drive="${escapeHtml(safeDriveProof)}">
                                             <i class="fas fa-image"></i> View Proof
                                         </button>
-                                        ${hasDrive ? `<a href="${p.drive_file_url}" target="_blank" rel="noopener" title="Open in Google Drive" style="display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:6px; background:#e8f5e9; color:#1b5e20; text-decoration:none;"><i class="fab fa-google-drive"></i></a>` : ''}
+                                        ${hasDrive ? `<a href="${escapeHtml(safeDriveProof)}" target="_blank" rel="noopener" title="Open in Google Drive" style="display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:6px; background:#e8f5e9; color:#1b5e20; text-decoration:none;"><i class="fab fa-google-drive"></i></a>` : ''}
                                     </div>
                                 ` : `
                                     <span style="color:#94a3b8; font-size:0.82rem; font-style:italic;">No image</span>
@@ -429,10 +458,10 @@ function renderView() {
                             <td>
                                 <div class="action-btn-group">
                                     ${p.status === 'pending_verification' ? `
-                                        <button class="btn-admin btn-admin-success" style="padding:6px 12px; font-size:0.82rem;" data-action="verify-pay" data-id="${p.id}">
+                                        <button class="btn-admin btn-admin-success" style="padding:6px 12px; font-size:0.82rem;" data-action="verify-pay" data-id="${escapeHtml(p.id)}">
                                             <i class="fas fa-check"></i> Verify
                                         </button>
-                                        <button class="btn-admin btn-admin-danger" style="padding:6px 12px; font-size:0.82rem;" data-action="reject-pay" data-id="${p.id}">
+                                        <button class="btn-admin btn-admin-danger" style="padding:6px 12px; font-size:0.82rem;" data-action="reject-pay" data-id="${escapeHtml(p.id)}">
                                             <i class="fas fa-times"></i> Reject
                                         </button>
                                     ` : `
@@ -474,8 +503,8 @@ function renderView() {
                 </thead>
                 <tbody>
                     ${filtered.map(s => {
-            const studentPhoto = getRecordPhoto(s);
-            const studentDrivePhoto = getRecordDrivePhoto(s);
+            const studentPhoto = safeMediaUrl(getRecordPhoto(s));
+            const studentDrivePhoto = safeExternalUrl(getRecordDrivePhoto(s));
             const hasPhoto = Boolean(studentPhoto);
 
             return `
@@ -487,8 +516,8 @@ function renderView() {
                             </td>
                             <td>
                                 <div style="display:flex; align-items:center; gap:12px;">
-                                    <div style="width:44px; height:44px; min-width:44px; border-radius:50%; overflow:hidden; background:#e2e8f0; display:flex; align-items:center; justify-content:center; border:2px solid ${hasPhoto ? '#2563eb' : '#cbd5e1'}; box-shadow:0 1px 4px rgba(0,0,0,0.1); cursor:pointer;" onclick="${hasPhoto ? `viewAdminStudentPhoto('${escapeHtml(s.full_name)}', '${studentPhoto}', '${escapeHtml(studentDrivePhoto || '')}')` : ''}" title="${hasPhoto ? 'Click to enlarge HD photo' : 'No photo uploaded'}">
-                                        ${hasPhoto ? `<img src="${studentPhoto}" alt="Photo" style="width:100%; height:100%; object-fit:cover; display:block;">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1.15rem;"></i>`}
+                                    <div style="width:44px; height:44px; min-width:44px; border-radius:50%; overflow:hidden; background:#e2e8f0; display:flex; align-items:center; justify-content:center; border:2px solid ${hasPhoto ? '#2563eb' : '#cbd5e1'}; box-shadow:0 1px 4px rgba(0,0,0,0.1); ${hasPhoto ? 'cursor:pointer;' : ''}" ${hasPhoto ? `data-action="view-student-photo" data-name="${escapeHtml(s.full_name)}" data-photo="${escapeHtml(studentPhoto)}" data-drive="${escapeHtml(studentDrivePhoto)}"` : ''} title="${hasPhoto ? 'Click to enlarge HD photo' : 'No photo uploaded'}">
+                                        ${hasPhoto ? `<img src="${escapeHtml(studentPhoto)}" alt="Photo" style="width:100%; height:100%; object-fit:cover; display:block;">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1.15rem;"></i>`}
                                     </div>
                                     <div>
                                         <strong style="font-size:0.95rem;">${escapeHtml(s.full_name)}</strong><br>
@@ -508,10 +537,10 @@ function renderView() {
                             <td><span class="status-badge ${escapeHtml(s.status)}">${escapeHtml(String(s.status).replace(/_/g, ' '))}</span></td>
                             <td>
                                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                                    <button class="btn-admin btn-admin-secondary" style="padding:6px 10px; font-size:0.82rem;" data-action="toggle-status" data-id="${s.enrollment_id}" data-status="${s.status}">
+                                    <button class="btn-admin btn-admin-secondary" style="padding:6px 10px; font-size:0.82rem;" data-action="toggle-status" data-id="${escapeHtml(s.enrollment_id)}" data-status="${escapeHtml(s.status)}">
                                         ${s.status === 'verified' || s.status === 'active' ? '<i class="fas fa-ban"></i> Suspend' : '<i class="fas fa-check-circle"></i> Activate'}
                                     </button>
-                                    <button class="btn-admin btn-admin-danger" style="padding:6px 10px; font-size:0.82rem;" data-action="delete-student" data-id="${s.enrollment_id}" data-name="${escapeHtml(s.full_name)}" title="Permanently remove student">
+                                    <button class="btn-admin btn-admin-danger" style="padding:6px 10px; font-size:0.82rem;" data-action="delete-student" data-id="${escapeHtml(s.enrollment_id)}" data-name="${escapeHtml(s.full_name)}" title="Permanently remove student">
                                         <i class="fas fa-trash-alt"></i> Remove
                                     </button>
                                 </div>
@@ -559,15 +588,15 @@ function renderView() {
 
             <div class="photo-gallery-grid">
                 ${filtered.map(s => {
-            const photoUrl = getRecordPhoto(s);
-            const studentDrivePhoto = getRecordDrivePhoto(s);
+            const photoUrl = safeMediaUrl(getRecordPhoto(s));
+            const studentDrivePhoto = safeExternalUrl(getRecordDrivePhoto(s));
             const hasPhoto = Boolean(photoUrl);
 
             return `
                     <div class="photo-card">
-                        <div class="photo-card-img-wrap" onclick="${hasPhoto ? `viewAdminStudentPhoto('${escapeHtml(s.full_name)}', '${photoUrl}', '${escapeHtml(studentDrivePhoto || '')}')` : ''}" title="${hasPhoto ? 'Click to inspect HD photo' : 'No photo uploaded'}">
+                        <div class="photo-card-img-wrap" ${hasPhoto ? `data-action="view-student-photo" data-name="${escapeHtml(s.full_name)}" data-photo="${escapeHtml(photoUrl)}" data-drive="${escapeHtml(studentDrivePhoto)}"` : ''} title="${hasPhoto ? 'Click to inspect HD photo' : 'No photo uploaded'}">
                             ${hasPhoto ? `
-                                <img src="${photoUrl}" alt="${escapeHtml(s.full_name)}" loading="lazy">
+                                <img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.full_name)}" loading="lazy">
                                 <span class="photo-card-badge" style="background:#dcfce7; color:#166534;"><i class="fas fa-check-circle"></i> HD Photo</span>
                                 ${studentDrivePhoto ? `<span class="photo-card-badge" style="background:#e8f5e9; color:#1b5e20; top:36px;"><i class="fab fa-google-drive"></i> In Drive</span>` : ''}
                             ` : `
@@ -593,7 +622,7 @@ function renderView() {
 
                             <div style="margin-top:auto; padding-top:10px;">
                                 ${hasPhoto ? `
-                                    <button class="btn-admin btn-admin-primary" style="width:100%; justify-content:center; padding:7px 10px; font-size:0.8rem;" onclick="viewAdminStudentPhoto('${escapeHtml(s.full_name)}', '${photoUrl}', '${escapeHtml(studentDrivePhoto || '')}')">
+                                    <button type="button" class="btn-admin btn-admin-primary" style="width:100%; justify-content:center; padding:7px 10px; font-size:0.8rem;" data-action="view-student-photo" data-name="${escapeHtml(s.full_name)}" data-photo="${escapeHtml(photoUrl)}" data-drive="${escapeHtml(studentDrivePhoto)}">
                                         <i class="fas fa-search-plus"></i> View Full Photo
                                     </button>
                                 ` : `
@@ -713,8 +742,8 @@ function renderNotesTable() {
                         <td><span style="font-weight:700; color:#2563eb;">${escapeHtml(n.subject)}</span></td>
                         <td><strong>${escapeHtml(n.title)}</strong></td>
                         <td>
-                            ${n.file_url ? `
-                                <a href="${escapeHtml(n.file_url)}" target="_blank" rel="noopener" style="color:#2563eb; font-size:0.85rem; font-weight:700; text-decoration:underline;">
+                            ${safeExternalUrl(n.file_url) ? `
+                                <a href="${escapeHtml(safeExternalUrl(n.file_url))}" target="_blank" rel="noopener" style="color:#2563eb; font-size:0.85rem; font-weight:700; text-decoration:underline;">
                                     <i class="fas fa-file-pdf" style="color:#ef4444;"></i> Open / Download File
                                 </a>
                             ` : '<span style="color:#94a3b8; font-size:0.82rem;">Online Summary</span>'}
@@ -725,7 +754,7 @@ function renderNotesTable() {
                             </span>
                         </td>
                         <td>
-                            <button class="btn-admin btn-admin-danger" style="padding:5px 10px; font-size:0.82rem;" data-action="delete-note" data-id="${n.id}" data-title="${escapeHtml(n.title)}">
+                            <button class="btn-admin btn-admin-danger" style="padding:5px 10px; font-size:0.82rem;" data-action="delete-note" data-id="${escapeHtml(n.id)}" data-title="${escapeHtml(n.title)}">
                                 <i class="fas fa-trash-alt"></i> Delete
                             </button>
                         </td>
@@ -748,19 +777,31 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
 
 // --- Action Listeners ---
 document.addEventListener("click", async (e) => {
-    const btn = e.target.closest("button[data-action]");
+    const btn = e.target.closest("[data-action]");
     if (!btn) return;
 
     const action = btn.getAttribute("data-action");
     const id = btn.getAttribute("data-id");
 
+    if (action === "view-student-photo") {
+        viewAdminStudentPhoto(btn.getAttribute("data-name") || "Student", btn.getAttribute("data-photo") || "", btn.getAttribute("data-drive") || "");
+        return;
+    }
+
+    if (action === "view-payment-proof") {
+        viewAdminPaymentScreenshot(btn.getAttribute("data-name") || "Student", btn.getAttribute("data-proof") || "", btn.getAttribute("data-tx") || "", btn.getAttribute("data-enrollment") || "", btn.getAttribute("data-drive") || "");
+        return;
+    }
+
     // 1. Verify Payment
     if (action === "verify-pay") {
         if (!confirm("Are you sure you want to verify this payment claim and activate student access?")) return;
         try {
-            await adminFetch(`/api/admin/payments/${id}/verify`, { method: "POST" });
-            alert("✅ Student payment verified successfully! Student can now log in.");
-            await loadAdminData();
+            const vRes = await adminFetch(`/api/admin/payments/${id}/verify`, { method: "POST" });
+            alert(vRes && vRes.studentNotified
+                ? "✅ Student payment verified & confirmation email sent! Student can now log in."
+                : "✅ Student payment verified successfully! Student can now log in.");
+            await loadAdminData(undefined, true);
         } catch (err) {
             alert("Verification failed: " + err.message);
         }
@@ -771,13 +812,15 @@ document.addEventListener("click", async (e) => {
         const reason = prompt("Enter the reason for rejection (e.g. Invalid UTR / Payment not received):", "Payment transaction could not be verified in UPI account.");
         if (!reason) return;
         try {
-            await adminFetch(`/api/admin/payments/${id}/reject`, {
+            const rRes = await adminFetch(`/api/admin/payments/${id}/reject`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ reason })
             });
-            alert("❌ Payment claim rejected. Student login will be blocked with reason.");
-            await loadAdminData();
+            alert(rRes && rRes.studentNotified
+                ? "❌ Payment claim rejected & notification email sent to student."
+                : "❌ Payment claim rejected. Student login will be blocked with reason.");
+            await loadAdminData(undefined, true);
         } catch (err) {
             alert("Rejection failed: " + err.message);
         }
@@ -1437,7 +1480,10 @@ function setupLoginGateListeners() {
     }
 
     if (lockBtn) {
-        lockBtn.addEventListener("click", () => {
+        lockBtn.addEventListener("click", async () => {
+            try {
+                await fetch(`${API_BASE}/api/admin/logout`, { method: "POST", credentials: "include" });
+            } catch (e) { }
             sessionStorage.removeItem("oav_admin_token");
             if (loginInput) loginInput.value = "";
             if (adminTokenInput) adminTokenInput.value = "";
@@ -1452,18 +1498,24 @@ function setupLoginGateListeners() {
     }
 }
 
-// Auto-load and boot admin console
-function bootAdmin() {
+// Auto-load and boot admin console (Server-side session verification)
+async function bootAdmin() {
     setupDriveSectionListeners();
     setupLoginGateListeners();
 
     const savedToken = (sessionStorage.getItem("oav_admin_token") || "").trim();
-    if (savedToken && savedToken === ADMIN_MASTER_KEY) {
+    if (savedToken) {
         if (adminTokenInput) adminTokenInput.value = savedToken;
         loadAdminData(savedToken);
     } else {
-        sessionStorage.removeItem("oav_admin_token");
-        if (adminTokenInput) adminTokenInput.value = "";
+        try {
+            const sRes = await fetch(`${API_BASE}/api/admin/session`, { credentials: "include" });
+            const sData = await sRes.json().catch(() => ({}));
+            if (sRes.ok && sData.authenticated) {
+                loadAdminData("", true);
+                return;
+            }
+        } catch (e) { }
         hideAdminDashboard();
     }
 
@@ -1506,8 +1558,9 @@ function bootAdmin() {
 
 // Modal helper to enlarge student photo in Admin panel
 window.viewAdminStudentPhoto = function (studentName, photoUrl, driveUrl) {
-    if (!photoUrl && !driveUrl) return;
-    const activePhoto = photoUrl || driveUrl;
+    const activePhoto = safeMediaUrl(photoUrl) || safeExternalUrl(driveUrl);
+    const safeDrive = safeExternalUrl(driveUrl);
+    if (!activePhoto) return;
     let modal = document.getElementById("adminPhotoModal");
     if (!modal) {
         modal = document.createElement("div");
@@ -1524,15 +1577,15 @@ window.viewAdminStudentPhoto = function (studentName, photoUrl, driveUrl) {
                 <i class="fas fa-id-badge" style="color:#2563eb;"></i> ${escapeHtml(studentName)}
             </h3>
             <div style="width:260px; height:260px; margin:0 auto 18px; border-radius:14px; overflow:hidden; border:3px solid #2563eb; box-shadow:0 10px 25px rgba(37,99,235,0.2); background:#f8fafc; display:flex; align-items:center; justify-content:center;">
-                <img src="${activePhoto}" alt="Student Photo" style="width:100%; height:100%; object-fit:cover; display:block;">
+                <img src="${escapeHtml(activePhoto)}" alt="Student Photo" style="width:100%; height:100%; object-fit:cover; display:block;">
             </div>
             <div style="display:flex; justify-content:center; gap:10px; margin-top:10px; flex-wrap:wrap;">
-                ${driveUrl ? `
-                    <a href="${driveUrl}" target="_blank" rel="noopener" class="btn-admin" style="background:#0f9d58; color:#ffffff; padding:8px 16px; font-size:0.85rem; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                ${safeDrive ? `
+                    <a href="${escapeHtml(safeDrive)}" target="_blank" rel="noopener" class="btn-admin" style="background:#0f9d58; color:#ffffff; padding:8px 16px; font-size:0.85rem; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
                         <i class="fab fa-google-drive"></i> Open in Drive
                     </a>
                 ` : ''}
-                <a href="${activePhoto}" download="${encodeURIComponent(studentName)}_Photo.jpg" class="btn-admin btn-admin-primary" style="padding:8px 16px; font-size:0.85rem; text-decoration:none;">
+                <a href="${escapeHtml(activePhoto)}" download="${encodeURIComponent(studentName)}_Photo.jpg" class="btn-admin btn-admin-primary" style="padding:8px 16px; font-size:0.85rem; text-decoration:none;">
                     <i class="fas fa-download"></i> Download HD Photo
                 </a>
                 <button onclick="document.getElementById('adminPhotoModal').style.display='none'" class="btn-admin btn-admin-secondary" style="padding:8px 16px; font-size:0.85rem;">
@@ -1547,8 +1600,9 @@ window.viewAdminStudentPhoto = function (studentName, photoUrl, driveUrl) {
 
 // Modal helper to view payment screenshot in Admin panel
 window.viewAdminPaymentScreenshot = function (studentName, screenshotUrl, txId, enrollmentId, driveUrl) {
-    if (!screenshotUrl && !driveUrl) return;
-    const activeProof = formatDriveImageUrl(screenshotUrl || driveUrl);
+    const activeProof = safeMediaUrl(formatDriveImageUrl(screenshotUrl || driveUrl));
+    const safeDrive = safeExternalUrl(driveUrl);
+    if (!activeProof) return;
     let modal = document.getElementById("adminScreenshotModal");
     if (!modal) {
         modal = document.createElement("div");
@@ -1567,15 +1621,15 @@ window.viewAdminPaymentScreenshot = function (studentName, screenshotUrl, txId, 
             <p style="margin:0 0 10px; color:#64748b; font-size:0.88rem;">Student: <strong>${escapeHtml(studentName)}</strong> (${escapeHtml(enrollmentId || 'N/A')})</p>
             ${txId ? `<div style="margin:0 0 14px;"><span style="background:#f1f5f9; padding:6px 12px; border-radius:6px; font-size:0.85rem; font-family:monospace; display:inline-block;">UTR / Txn: <strong>${escapeHtml(txId)}</strong></span></div>` : ''}
             <div style="max-height:460px; overflow:hidden; border-radius:12px; border:2px solid #e2e8f0; background:#0f172a; display:flex; align-items:center; justify-content:center; margin-bottom:16px;">
-                <img src="${activeProof}" alt="Payment Screenshot" style="max-width:100%; max-height:460px; object-fit:contain; display:block;">
+                <img src="${escapeHtml(activeProof)}" alt="Payment Screenshot" style="max-width:100%; max-height:460px; object-fit:contain; display:block;">
             </div>
             <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
-                ${driveUrl ? `
-                    <a href="${driveUrl}" target="_blank" rel="noopener" class="btn-admin" style="background:#0f9d58; color:#ffffff; padding:8px 16px; font-size:0.85rem; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                ${safeDrive ? `
+                    <a href="${escapeHtml(safeDrive)}" target="_blank" rel="noopener" class="btn-admin" style="background:#0f9d58; color:#ffffff; padding:8px 16px; font-size:0.85rem; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
                         <i class="fab fa-google-drive"></i> Open in Google Drive
                     </a>
                 ` : ''}
-                <a href="${activeProof}" download="${encodeURIComponent(studentName)}_Payment_Proof.jpg" class="btn-admin btn-admin-primary" style="padding:8px 16px; font-size:0.85rem; text-decoration:none;">
+                <a href="${escapeHtml(activeProof)}" download="${encodeURIComponent(studentName)}_Payment_Proof.jpg" class="btn-admin btn-admin-primary" style="padding:8px 16px; font-size:0.85rem; text-decoration:none;">
                     <i class="fas fa-download"></i> Download Screenshot
                 </a>
                 <button onclick="document.getElementById('adminScreenshotModal').style.display='none'" class="btn-admin btn-admin-secondary" style="padding:8px 16px; font-size:0.85rem;">

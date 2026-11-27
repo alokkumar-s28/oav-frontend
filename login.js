@@ -40,13 +40,27 @@ document.addEventListener("DOMContentLoaded", () => {
         mobileField.value = params.get("mobile").trim().replace(/\D/g, "").slice(-10);
     }
 
-    if (params.get("status") === "review" && noticeBox) {
+    const statusParam = params.get("status");
+    const errorParam = params.get("error");
+    if (statusParam === "review" && noticeBox) {
         noticeBox.classList.add("show");
         noticeBox.style.background = "#eff6ff";
         noticeBox.style.borderLeftColor = "#2563eb";
         noticeBox.style.color = "#1e40af";
         noticeText.innerHTML = "<strong>⏳ Payment Under Review:</strong> Your payment claim has been submitted. Our admin team will verify and approve your account shortly. Once approved, you can log in below.";
-    } else if (params.get("error") === "payment_required" && noticeBox) {
+    } else if (statusParam === "rejected" && noticeBox) {
+        noticeBox.classList.add("show");
+        noticeBox.style.background = "#fef2f2";
+        noticeBox.style.borderLeftColor = "#dc2626";
+        noticeBox.style.color = "#991b1b";
+        noticeText.innerHTML = "<strong>❌ Payment Rejected:</strong> Your previous payment claim was rejected by the admin team. Please contact support at +91 89175 31123 or re-verify your payment receipt.";
+    } else if (statusParam === "suspended" && noticeBox) {
+        noticeBox.classList.add("show");
+        noticeBox.style.background = "#fef2f2";
+        noticeBox.style.borderLeftColor = "#dc2626";
+        noticeBox.style.color = "#991b1b";
+        noticeText.innerHTML = "<strong>🚫 Account Suspended:</strong> Your student access is currently suspended or deactivated. Please contact support at +91 89175 31123.";
+    } else if (errorParam === "payment_required" && noticeBox) {
         noticeBox.classList.add("show");
         noticeText.textContent = "Payment verification is required before your study portal can be unlocked. If you already submitted a payment claim, please allow our admin a short time to verify it.";
     }
@@ -121,9 +135,21 @@ document.addEventListener("DOMContentLoaded", () => {
                               (currentSaved && (currentSaved.enrollment_id === rawEnrollment || currentSaved.enrollmentId === rawEnrollment) ? currentSaved : null);
 
                 if (match) {
-                    const status = match.status || 'active';
+                    const status = String(match.status || 'active').toLowerCase();
                     if (status === 'payment_review' || status === 'pending_verification') {
                         showError("⏳ Verification Pending: Your payment is currently under review by our admin team. Once approved in the admin panel, your account will unlock. Please try again in some time.");
+                        loginSubmitBtn.innerHTML = origText;
+                        loginSubmitBtn.disabled = false;
+                        return;
+                    }
+                    if (status === 'pending_payment') {
+                        showError("💳 Payment Required: Please complete your enrollment fee payment before logging into the student portal.");
+                        loginSubmitBtn.innerHTML = origText;
+                        loginSubmitBtn.disabled = false;
+                        return;
+                    }
+                    if (status === 'suspended') {
+                        showError("🚫 Account Suspended: Your student access has been suspended. Please contact support at +91 89175 31123.");
                         loginSubmitBtn.innerHTML = origText;
                         loginSubmitBtn.disabled = false;
                         return;

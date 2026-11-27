@@ -1,20 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Student Dashboard - OAV Mantra</title>
-        <link rel="icon" type="image/png" href="OAV LOGO.png">
-        <link rel="shortcut icon" type="image/png" href="OAV LOGO.png">
-        <link rel="apple-touch-icon" href="OAV LOGO.png">
-        <link rel="icon" type="image/x-icon" href="/favicon.ico">
-        <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
-        <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
-        <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="icon" type="image/png" href="OAV LOGO.png">
+    <link rel="shortcut icon" type="image/png" href="OAV LOGO.png">
+    <link rel="apple-touch-icon" href="OAV LOGO.png">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
     <link rel="apple-touch-icon" sizes="192x192" href="/apple-touch-icon.png">
     <link rel="manifest" href="/site.webmanifest">
-<link rel="canonical" href="https://oavmantra.vercel.app/dashboard">
+    <link rel="canonical" href="https://oavmantra.vercel.app/dashboard">
     <meta name="application-name" content="OAV Mantra">
     <meta name="apple-mobile-web-app-title" content="OAV Mantra">
     <meta name="theme-color" content="#1e3a8a">
@@ -59,7 +60,7 @@
             background: #091a38;
             color: #ffffff;
             padding: 16px 0;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
         }
 
         .dashboard-nav {
@@ -97,8 +98,8 @@
         .profile-avatar {
             width: 72px;
             height: 72px;
-            background: rgba(255,255,255,0.15);
-            border: 2px solid rgba(255,255,255,0.3);
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.3);
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -143,7 +144,7 @@
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
             transition: all 0.2s ease;
             border: none;
             cursor: pointer;
@@ -151,7 +152,7 @@
 
         .btn-dash-action:hover {
             transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(0,0,0,0.15);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
             background: #f8fafc;
         }
 
@@ -159,6 +160,7 @@
             background: #f59e0b;
             color: #ffffff;
         }
+
         .btn-dash-primary:hover {
             background: #d97706;
             color: #ffffff;
@@ -174,7 +176,7 @@
             background: #ffffff;
             border-radius: 16px;
             padding: 26px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
             border: 1px solid #e2e8f0;
             margin-bottom: 24px;
         }
@@ -198,9 +200,21 @@
             font-weight: 700;
             text-transform: uppercase;
         }
-        .status-verified { background: #dcfce7; color: #166534; }
-        .status-pending { background: #fef3c7; color: #92400e; }
-        .status-rejected { background: #fee2e2; color: #991b1b; }
+
+        .status-verified {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .status-pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .status-rejected {
+            background: #fee2e2;
+            color: #991b1b;
+        }
 
         .progress-box {
             background: #f8fafc;
@@ -275,8 +289,8 @@
         /* Official Digital Admit & ID Card with Konark Chakra & Shree Mandira Nila Chakra */
         .id-card-view {
             background: radial-gradient(circle at 85% 20%, rgba(245, 158, 11, 0.12) 0%, transparent 45%),
-                        radial-gradient(circle at 15% 85%, rgba(56, 189, 248, 0.12) 0%, transparent 45%),
-                        linear-gradient(135deg, #050c1e 0%, #0a1738 50%, #0e204c 100%);
+                radial-gradient(circle at 15% 85%, rgba(56, 189, 248, 0.12) 0%, transparent 45%),
+                linear-gradient(135deg, #050c1e 0%, #0a1738 50%, #0e204c 100%);
             color: #ffffff;
             border-radius: 20px;
             padding: 24px 26px 20px;
@@ -299,6 +313,7 @@
             background: linear-gradient(90deg, #f59e0b, #38bdf8, #facc15, #38bdf8, #f59e0b);
             z-index: 4;
         }
+
         .id-card-view::after {
             content: '';
             position: absolute;
@@ -355,8 +370,15 @@
         }
 
         @keyframes konarkGentleGlow {
-            0% { opacity: 0.72; transform: translateY(-50%) rotate(0deg) scale(1); }
-            100% { opacity: 0.84; transform: translateY(-50%) rotate(4deg) scale(1.03); }
+            0% {
+                opacity: 0.72;
+                transform: translateY(-50%) rotate(0deg) scale(1);
+            }
+
+            100% {
+                opacity: 0.84;
+                transform: translateY(-50%) rotate(4deg) scale(1.03);
+            }
         }
 
         .id-card-content-wrap {
@@ -606,9 +628,17 @@
             height: 100%;
         }
 
-        .admit-barcode-bar.w-1 { width: 1.5px; }
-        .admit-barcode-bar.w-2 { width: 3px; }
-        .admit-barcode-bar.w-3 { width: 4.5px; }
+        .admit-barcode-bar.w-1 {
+            width: 1.5px;
+        }
+
+        .admit-barcode-bar.w-2 {
+            width: 3px;
+        }
+
+        .admit-barcode-bar.w-3 {
+            width: 4.5px;
+        }
 
         .admit-barcode-text {
             font-family: monospace;
@@ -636,7 +666,8 @@
                 visibility: hidden !important;
             }
 
-            #idCardModal, #idCardModal * {
+            #idCardModal,
+            #idCardModal * {
                 visibility: visible !important;
             }
 
@@ -662,7 +693,10 @@
                 width: 100% !important;
             }
 
-            .close-btn, .btn-dash-action, .submit-btn, input[type="file"] {
+            .close-btn,
+            .btn-dash-action,
+            .submit-btn,
+            input[type="file"] {
                 display: none !important;
             }
 
@@ -675,7 +709,8 @@
                 margin: 0 auto !important;
             }
 
-            .admit-bg-konark, .admit-bg-nilachakra {
+            .admit-bg-konark,
+            .admit-bg-nilachakra {
                 opacity: 0.78 !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
@@ -686,14 +721,17 @@
             .dash-grid {
                 grid-template-columns: 1fr;
             }
+
             .profile-banner {
                 flex-direction: column;
                 align-items: stretch;
                 padding: 24px 18px;
             }
+
             .dash-actions {
                 width: 100%;
             }
+
             .btn-dash-action {
                 flex: 1;
                 justify-content: center;
@@ -705,17 +743,21 @@
                 padding: 0 12px;
                 margin: 16px auto;
             }
+
             .profile-info {
                 flex-direction: column;
                 text-align: center;
                 gap: 12px;
             }
+
             .profile-meta {
                 justify-content: center;
             }
+
             .dash-actions {
                 flex-direction: column;
             }
+
             .btn-dash-action {
                 width: 100%;
             }
@@ -728,21 +770,25 @@
                 max-width: 100% !important;
                 border-radius: 18px !important;
             }
+
             .id-card-view {
                 padding: 16px 12px 14px;
                 border-radius: 16px;
             }
+
             .admit-bg-konark {
                 width: clamp(200px, 55vw, 300px);
                 right: -50%;
                 opacity: 0.76;
             }
+
             .admit-bg-nilachakra {
                 width: clamp(200px, 56vw, 300px);
                 left: -12px;
                 bottom: -15px;
                 opacity: 0.82;
             }
+
             .admit-card-header {
                 flex-direction: column;
                 align-items: flex-start;
@@ -750,50 +796,61 @@
                 padding-bottom: 10px;
                 margin-bottom: 12px;
             }
+
             .admit-main-title {
                 font-size: 1.05rem;
             }
+
             .admit-badge-verified {
                 align-self: flex-start;
                 font-size: 0.68rem;
                 padding: 3px 8px;
             }
+
             .admit-student-row {
                 gap: 12px;
                 margin-bottom: 12px;
             }
+
             .admit-photo-ring {
                 width: 62px;
                 height: 62px;
                 min-width: 62px;
                 font-size: 1.5rem;
             }
+
             .admit-student-name {
                 font-size: 1.15rem;
             }
+
             .admit-student-class {
                 font-size: 0.85rem;
                 flex-wrap: wrap;
             }
+
             .admit-info-card {
                 padding: 10px 12px;
                 font-size: 0.82rem;
                 line-height: 1.7;
                 margin-bottom: 12px;
             }
+
             .admit-info-grid {
                 gap: 5px;
             }
+
             .admit-info-item {
                 font-size: 0.82rem;
                 padding: 3px 0;
             }
+
             .admit-security-footer {
                 flex-direction: column;
                 align-items: flex-start;
                 gap: 8px;
                 padding-top: 8px;
             }
+
             .admit-seal-badge {
                 text-align: left;
             }
@@ -803,24 +860,30 @@
             .id-card-view {
                 padding: 14px 10px 12px;
             }
+
             .admit-bg-konark {
                 width: clamp(170px, 48vw, 230px);
                 opacity: 0.72;
             }
+
             .admit-bg-nilachakra {
                 width: clamp(175px, 50vw, 240px);
                 opacity: 0.78;
             }
+
             .admit-gov-title {
                 font-size: 0.62rem;
                 letter-spacing: 0.8px;
             }
+
             .admit-main-title {
                 font-size: 0.95rem;
             }
+
             .admit-student-name {
                 font-size: 1.05rem;
             }
+
             .admit-photo-ring {
                 width: 54px;
                 height: 54px;
@@ -830,21 +893,31 @@
         }
     </style>
 </head>
+
 <body>
     <!-- Dashboard Header -->
     <header class="dashboard-header">
         <div class="container dashboard-nav">
-            <a href="index.html?home=1" class="logo" style="text-decoration:none; display:flex; align-items:center; gap:10px;">
-                <img src="OAV LOGO.png" alt="OAV Mantra" height="64" style="height:64px; width:auto; filter:drop-shadow(0 2px 6px rgba(0,0,0,0.25)); border-radius:6px;">
+            <a href="index.html?home=1" class="logo"
+                style="text-decoration:none; display:flex; align-items:center; gap:10px;">
+                <img src="OAV LOGO.png" alt="OAV Mantra" height="64"
+                    style="height:64px; width:auto; filter:drop-shadow(0 2px 6px rgba(0,0,0,0.25)); border-radius:6px;">
                 <div class="logo-text-container">
-                    <div class="logo-main-text" style="color:#ffffff; font-size:1.6rem; font-weight:800; letter-spacing:1px; line-height:1.1;">OAV MANTRA</div>
-                    <div class="logo-subtext" style="color:#93c5fd; font-size:0.8rem; font-weight:700; letter-spacing:2px;">STUDENT PORTAL</div>
+                    <div class="logo-main-text"
+                        style="color:#ffffff; font-size:1.6rem; font-weight:800; letter-spacing:1px; line-height:1.1;">
+                        OAV MANTRA</div>
+                    <div class="logo-subtext"
+                        style="color:#93c5fd; font-size:0.8rem; font-weight:700; letter-spacing:2px;">STUDENT PORTAL
+                    </div>
                 </div>
             </a>
-            
+
             <div style="display:flex; align-items:center; gap:14px;">
-                <a href="index.html?home=1" style="color:#cbd5e1; font-weight:600; text-decoration:none; font-size:0.92rem;"><i class="fas fa-home"></i> Home</a>
-                <button id="logoutBtn" style="background:rgba(239, 68, 68, 0.15); color:#fca5a5; border:1px solid rgba(239, 68, 68, 0.3); padding:8px 16px; border-radius:8px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                <a href="index.html?home=1"
+                    style="color:#cbd5e1; font-weight:600; text-decoration:none; font-size:0.92rem;"><i
+                        class="fas fa-home"></i> Home</a>
+                <button id="logoutBtn"
+                    style="background:rgba(239, 68, 68, 0.15); color:#fca5a5; border:1px solid rgba(239, 68, 68, 0.3); padding:8px 16px; border-radius:8px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
                     <i class="fas fa-sign-out-alt"></i> Log Out
                 </button>
             </div>
@@ -860,7 +933,8 @@
                     <h1 id="studentNameDisplay">Loading Profile...</h1>
                     <div class="profile-meta">
                         <span><i class="fas fa-id-card"></i> ID: <strong id="studentIdDisplay">---</strong></span>
-                        <span><i class="fas fa-hashtag"></i> Roll: <strong id="studentRollDisplay" style="color:#2563eb;">---</strong></span>
+                        <span><i class="fas fa-hashtag"></i> Roll: <strong id="studentRollDisplay"
+                                style="color:#2563eb;">---</strong></span>
                         <span><i class="fas fa-graduation-cap"></i> <span id="studentClassDisplay">---</span></span>
                         <span><i class="fas fa-map-marker-alt"></i> <span id="studentDistrictDisplay">---</span></span>
                     </div>
@@ -868,8 +942,10 @@
             </div>
 
             <div class="dash-actions">
-                <button class="btn-dash-action" id="viewIdCardBtn"><i class="fas fa-id-card"></i> Digital Admit Card</button>
-                <a href="#" class="btn-dash-action btn-dash-primary" id="openStudyRoomBtn"><i class="fas fa-play-circle"></i> Open Study Portal</a>
+                <button class="btn-dash-action" id="viewIdCardBtn"><i class="fas fa-id-card"></i> Digital Admit
+                    Card</button>
+                <a href="#" class="btn-dash-action btn-dash-primary" id="openStudyRoomBtn"><i
+                        class="fas fa-play-circle"></i> Open Study Portal</a>
             </div>
         </section>
 
@@ -891,15 +967,18 @@
 
                     <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px; text-align:center;">
                         <div style="background:#f8fafc; padding:14px; border-radius:10px; border:1px solid #e2e8f0;">
-                            <div style="font-size:1.4rem; font-weight:800; color:#2563eb;" id="lessonsCompletedCount">0</div>
+                            <div style="font-size:1.4rem; font-weight:800; color:#2563eb;" id="lessonsCompletedCount">0
+                            </div>
                             <div style="font-size:0.8rem; color:#64748b;">Lessons Done</div>
                         </div>
                         <div style="background:#f8fafc; padding:14px; border-radius:10px; border:1px solid #e2e8f0;">
-                            <div style="font-size:1.4rem; font-weight:800; color:#10b981;" id="quizzesTakenCount">0</div>
+                            <div style="font-size:1.4rem; font-weight:800; color:#10b981;" id="quizzesTakenCount">0
+                            </div>
                             <div style="font-size:0.8rem; color:#64748b;">Quizzes Done</div>
                         </div>
                         <div style="background:#f8fafc; padding:14px; border-radius:10px; border:1px solid #e2e8f0;">
-                            <div style="font-size:1.4rem; font-weight:800; color:#f59e0b;" id="activeSubjectsCount">6</div>
+                            <div style="font-size:1.4rem; font-weight:800; color:#f59e0b;" id="activeSubjectsCount">8
+                            </div>
                             <div style="font-size:0.8rem; color:#64748b;">Subjects</div>
                         </div>
                     </div>
@@ -919,10 +998,12 @@
                 <!-- Account Status & Payment Receipt -->
                 <div class="dash-card">
                     <h2><i class="fas fa-receipt" style="color:#10b981;"></i> Fee & Enrollment Status</h2>
-                    <div id="paymentStatusBox" style="background:#f8fafc; border-radius:10px; padding:16px; border:1px solid #e2e8f0; margin-bottom:16px;">
+                    <div id="paymentStatusBox"
+                        style="background:#f8fafc; border-radius:10px; padding:16px; border:1px solid #e2e8f0; margin-bottom:16px;">
                         <p style="color:#64748b;">Loading status...</p>
                     </div>
-                    <button class="btn-dash-action" id="downloadReceiptBtn" style="width:100%; justify-content:center; border:1px solid #cbd5e1;">
+                    <button class="btn-dash-action" id="downloadReceiptBtn"
+                        style="width:100%; justify-content:center; border:1px solid #cbd5e1;">
                         <i class="fas fa-file-invoice"></i> Print Payment Receipt
                     </button>
                 </div>
@@ -938,8 +1019,10 @@
                 <!-- Support Card -->
                 <div class="dash-card" style="background: linear-gradient(135deg, #091a38, #1e3a8a); color:#fff;">
                     <h2 style="color:#ffffff;"><i class="fas fa-headset"></i> Need Academic Help?</h2>
-                    <p style="font-size:0.9rem; color:#cbd5e1; margin-bottom:14px;">Contact our teacher support hotline for doubt clearing or enrollment queries.</p>
-                    <a href="tel:8917531123" style="color:#facc15; font-weight:700; font-size:1.05rem; text-decoration:none;">
+                    <p style="font-size:0.9rem; color:#cbd5e1; margin-bottom:14px;">Contact our teacher support hotline
+                        for doubt clearing or enrollment queries.</p>
+                    <a href="tel:8917531123"
+                        style="color:#facc15; font-weight:700; font-size:1.05rem; text-decoration:none;">
                         <i class="fas fa-phone-alt"></i> +91 89175 31123
                     </a>
                 </div>
@@ -951,16 +1034,18 @@
     <div class="modal-overlay" id="idCardModal">
         <div class="modal-card" style="max-width: 520px;">
             <button class="close-btn" id="closeIdModalBtn" aria-label="Close Admit Card">&times;</button>
-            
+
             <div class="id-card-view">
                 <!-- Background Watermark 1: Authentic Konark Chakra (From Reference Image) -->
                 <div class="admit-bg-konark" aria-hidden="true">
-                    <img src="konark_chakra_clean.png" alt="Konark Chakra" class="chakra-watermark-img konark-chakra-img">
+                    <img src="konark_chakra_clean.png" alt="Konark Chakra"
+                        class="chakra-watermark-img konark-chakra-img">
                 </div>
 
                 <!-- Background Watermark 2: Authentic Shree Mandira Nila Chakra with Patitapabana Bana (From Reference Image) -->
                 <div class="admit-bg-nilachakra" aria-hidden="true">
-                    <img src="nila_chakra_clean.png" alt="Shree Mandira Nila Chakra" class="chakra-watermark-img nilachakra-img">
+                    <img src="nila_chakra_clean.png" alt="Shree Mandira Nila Chakra"
+                        class="chakra-watermark-img nilachakra-img">
                 </div>
 
                 <div class="id-card-content-wrap">
@@ -982,7 +1067,8 @@
                     <!-- Student Profile Section -->
                     <div class="admit-student-row">
                         <div id="idCardPhotoContainer" class="admit-photo-ring">
-                            <img id="idCardPhotoImg" src="" alt="Student Photo" style="width:100%; height:100%; object-fit:cover; display:none;">
+                            <img id="idCardPhotoImg" src="" alt="Student Photo"
+                                style="width:100%; height:100%; object-fit:cover; display:none;">
                             <i id="idCardPhotoIcon" class="fas fa-user-graduate"></i>
                         </div>
                         <div class="admit-student-names">
@@ -999,36 +1085,45 @@
                     <div class="admit-info-card">
                         <div class="admit-info-grid">
                             <div class="admit-info-item">
-                                <strong><i class="fas fa-hashtag" style="color:#38bdf8; font-size:0.75rem;"></i> Roll Number:</strong>
+                                <strong><i class="fas fa-hashtag" style="color:#38bdf8; font-size:0.75rem;"></i> Roll
+                                    Number:</strong>
                                 <span id="idCardRollNo" class="admit-roll-no">---</span>
                             </div>
                             <div class="admit-info-item">
-                                <strong><i class="fas fa-id-card" style="color:#facc15; font-size:0.75rem;"></i> Enrollment ID:</strong>
+                                <strong><i class="fas fa-id-card" style="color:#facc15; font-size:0.75rem;"></i>
+                                    Enrollment ID:</strong>
                                 <span id="idCardId" class="admit-enrollment-id">---</span>
                             </div>
                             <div class="admit-info-item">
-                                <strong><i class="fas fa-phone-alt" style="color:#34d399; font-size:0.75rem;"></i> Mobile Number:</strong>
+                                <strong><i class="fas fa-phone-alt" style="color:#34d399; font-size:0.75rem;"></i>
+                                    Mobile Number:</strong>
                                 <span id="idCardMobile">---</span>
                             </div>
                             <div class="admit-info-item">
-                                <strong><i class="fas fa-graduation-cap" style="color:#60a5fa; font-size:0.75rem;"></i> Academic Grade:</strong>
+                                <strong><i class="fas fa-graduation-cap" style="color:#60a5fa; font-size:0.75rem;"></i>
+                                    Academic Grade:</strong>
                                 <span id="idCardGradeRow">Class ---</span>
                             </div>
                             <div class="admit-info-item">
-                                <strong><i class="fas fa-map-marker-alt" style="color:#f87171; font-size:0.75rem;"></i> District / City:</strong>
+                                <strong><i class="fas fa-map-marker-alt" style="color:#f87171; font-size:0.75rem;"></i>
+                                    District / City:</strong>
                                 <span id="idCardDistrict">---</span>
                             </div>
                             <div class="admit-info-item">
-                                <strong><i class="fas fa-school" style="color:#a78bfa; font-size:0.75rem;"></i> Registered School:</strong>
+                                <strong><i class="fas fa-school" style="color:#a78bfa; font-size:0.75rem;"></i>
+                                    Registered School:</strong>
                                 <span id="idCardSchool">---</span>
                             </div>
                             <div class="admit-info-item">
-                                <strong><i class="fas fa-calendar-alt" style="color:#fbbf24; font-size:0.75rem;"></i> Academic Session:</strong>
+                                <strong><i class="fas fa-calendar-alt" style="color:#fbbf24; font-size:0.75rem;"></i>
+                                    Academic Session:</strong>
                                 <span>2026–2027</span>
                             </div>
                             <div class="admit-info-item">
-                                <strong><i class="fas fa-shield-alt" style="color:#38bdf8; font-size:0.75rem;"></i> Authorization:</strong>
-                                <span style="color:#38bdf8; font-size:0.8rem; font-weight:600;">Valid for Video Classes, Tests & Exams</span>
+                                <strong><i class="fas fa-shield-alt" style="color:#38bdf8; font-size:0.75rem;"></i>
+                                    Authorization:</strong>
+                                <span style="color:#38bdf8; font-size:0.8rem; font-weight:600;">Valid for Video Classes,
+                                    Tests & Exams</span>
                             </div>
                         </div>
                     </div>
@@ -1068,20 +1163,22 @@
 
             <!-- Upload Photo Action with ultra-compact compression -->
             <div style="margin-top:16px; display:flex; gap:10px;">
-                <label for="studentPhotoInput" class="btn-dash-action" style="flex:1; justify-content:center; cursor:pointer; background:#2563eb; color:#fff; border:none; padding:11px 14px; border-radius:8px; font-size:0.9rem; font-weight:700;">
+                <label for="studentPhotoInput" class="btn-dash-action"
+                    style="flex:1; justify-content:center; cursor:pointer; background:#2563eb; color:#fff; border:none; padding:11px 14px; border-radius:8px; font-size:0.9rem; font-weight:700;">
                     <i class="fas fa-camera"></i> Upload / Change Photo
                 </label>
                 <input type="file" id="studentPhotoInput" accept="image/*" style="display:none;">
             </div>
 
-            <button class="submit-btn" onclick="window.print()" style="margin-top:10px; font-weight:800; letter-spacing:0.4px;">
+            <button class="submit-btn" onclick="window.print()"
+                style="margin-top:10px; font-weight:800; letter-spacing:0.4px;">
                 <i class="fas fa-print"></i> Print Admit Card / Save as PDF
             </button>
         </div>
     </div>
 
-    <script src="supabase-client.js"></script>
-    <script src="dashboard.js"></script>
+    <script src="supabase-client.js?v=5.0"></script>
+    <script src="dashboard.js?v=5.0"></script>
 </body>
-</html>
 
+</html>

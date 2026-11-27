@@ -219,24 +219,51 @@
         }, { passive: true });
     }
 
-    function isDeviceAdminUnlocked() {
+    let cachedAdminSession = null;
+
+    function safeHttpUrl(rawUrl) {
+        const val = String(rawUrl || "").trim();
+        if (!val) return "";
+        if (/^(https?:\/\/|\/)/i.test(val)) return val;
+        return "";
+    }
+
+    async function checkAdminSession() {
+        if (cachedAdminSession !== null) return cachedAdminSession;
         try {
             const token = sessionStorage.getItem("oav_admin_token");
-            return Boolean(token && token.trim() === "oav-mantra.2026");
-        } catch(e) {
-            return false;
+            const headers = token ? { "Authorization": `Bearer ${token}` } : {};
+            const res = await fetch(`${API_BASE}/api/admin/session`, {
+                credentials: "include",
+                headers
+            });
+            if (res.ok) {
+                const data = await res.json().catch(() => ({}));
+                cachedAdminSession = Boolean(data && data.authenticated);
+                return cachedAdminSession;
+            }
+        } catch (e) {
+            console.warn("Admin session check failed:", e);
         }
+        cachedAdminSession = false;
+        return false;
+    }
+
+    function isDeviceAdminUnlocked() {
+        return cachedAdminSession === true;
     }
 
     async function verifyStudentAccess() {
-        if (isDeviceAdminUnlocked()) {
+        if (await checkAdminSession()) {
             return { allowed: true, isAdmin: true };
         }
 
         let student = null;
+        let sessionCheckResponded = false;
         try {
             const res = await fetch(`${API_BASE}/api/student/me`, { credentials: "include" });
             if (res.ok) {
+                sessionCheckResponded = true;
                 const data = await res.json();
                 if (data && data.authenticated && data.student) {
                     student = data.student;
@@ -244,11 +271,13 @@
             }
         } catch (e) {}
 
-        if (!student) {
-            const saved = JSON.parse(localStorage.getItem('oav_current_student') || 'null');
-            if (saved && (saved.status === 'active' || saved.status === 'verified')) {
-                student = saved;
-            }
+        if (!student && !sessionCheckResponded) {
+            try {
+                const saved = JSON.parse(localStorage.getItem('oav_current_student') || 'null');
+                if (saved && (saved.status === 'active' || saved.status === 'verified')) {
+                    student = saved;
+                }
+            } catch (e) {}
         }
 
         if (!student) {
@@ -808,7 +837,7 @@
                                 <img src="OAV LOGO.png" alt="OAV Mantra" style="height:28px; width:auto; opacity:0.9;">
                             </div>
                         `}
-                        <span class="playlist-card-duration">15 Mins</span>
+                        <span class="playlist-card-duration">${escapeHtml(lesson.duration_minutes ? `${lesson.duration_minutes} Mins` : '15 Mins')}</span>
                         ${isPlaying ? '<span class="playlist-badge-playing"><i class="fas fa-play"></i></span>' : ''}
                     </div>
                     <div class="playlist-card-body">
@@ -844,7 +873,9 @@
             return;
         }
 
-        hub.innerHTML = filtered.map(note => `
+        hub.innerHTML = filtered.map(note => {
+            const safeFileUrl = safeHttpUrl(note.file_url);
+            return `
             <div class="notes-hub-item">
                 <div class="notes-item-left">
                     <div class="notes-item-icon"><i class="fas fa-file-pdf"></i></div>
@@ -854,8 +885,8 @@
                     </div>
                 </div>
                 <div>
-                    ${note.file_url ? `
-                        <a href="${escapeHtml(note.file_url)}" target="_blank" rel="noopener" class="watch-btn watch-btn-room">
+                    ${safeFileUrl ? `
+                        <a href="${escapeHtml(safeFileUrl)}" target="_blank" rel="noopener" class="watch-btn watch-btn-room">
                             <i class="fas fa-file-download"></i> PDF
                         </a>
                     ` : `
@@ -865,7 +896,8 @@
                     `}
                 </div>
             </div>
-        `).join('');
+        `;
+        }).join('');
     }
 
     function renderQuizTab() {

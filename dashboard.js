@@ -64,7 +64,8 @@ function getStudentRollNo(student) {
     if (student.roll_no) return String(student.roll_no).padStart(2, "0");
     const rawId = String(student.enrollment_id || "").trim().toUpperCase();
     if (ENROLLMENT_ROLL_MAP[rawId]) return ENROLLMENT_ROLL_MAP[rawId];
-    if (student.id && !isNaN(Number(student.id))) return String(student.id).padStart(2, "0");
+    const numId = Number(student.id);
+    if (numId && !isNaN(numId)) return String(numId <= 32 ? numId + 32 : numId).padStart(2, "0");
     return "01";
 }
 
@@ -90,15 +91,17 @@ async function loadDashboardData() {
         if (res.ok) {
             data = await res.json();
             if (data.student && data.student.status !== 'active' && data.student.status !== 'verified') {
-                window.location.replace("login.html?status=review");
+                localStorage.removeItem('oav_current_student');
+                localStorage.removeItem('oav_student_session');
+                const statusParam = data.student.status === 'rejected' ? 'rejected' : (data.student.status === 'suspended' ? 'suspended' : 'review');
+                window.location.replace(`login.html?status=${statusParam}`);
                 return;
             }
         } else if (res.status === 401 || res.status === 403) {
-            const localStudent = JSON.parse(localStorage.getItem('oav_current_student') || 'null');
-            if (!localStudent || (localStudent.status !== 'active' && localStudent.status !== 'verified')) {
-                window.location.replace("login.html");
-                return;
-            }
+            localStorage.removeItem('oav_current_student');
+            localStorage.removeItem('oav_student_session');
+            window.location.replace("login.html");
+            return;
         }
     } catch (netErr) {
         console.info("Checking local student session...", netErr.message);
@@ -113,13 +116,18 @@ async function loadDashboardData() {
         data = {
             student: localStudent,
             payments: JSON.parse(localStorage.getItem('oav_payments') || '[]'),
-            courses: [
-                { id: 1, title: 'Mathematics (NCERT / Odisha State Board)', description: 'Conceptual video classes, exercises, and chapter tests.' },
-                { id: 2, title: 'General Science & Life Processes', description: 'Core principles, interactive experiments, and diagrams.' },
-                { id: 3, title: 'English & Literature Skills', description: 'Grammar mastery, comprehension, and vocabulary.' },
-                { id: 4, title: 'Social Science & History', description: 'Timelines, maps, and geographical concepts.' }
-            ]
+            courses: []
         };
+    }
+
+    const defaultSubjects = [
+        { id: 1, title: 'Mathematics (NCERT / Odisha State Board)', description: 'Conceptual video classes, exercises, and chapter tests.' },
+        { id: 2, title: 'General Science & Life Processes', description: 'Core principles, interactive experiments, and diagrams.' },
+        { id: 3, title: 'English & Literature Skills', description: 'Grammar mastery, comprehension, and vocabulary.' },
+        { id: 4, title: 'Social Science & History', description: 'Timelines, maps, and geographical concepts.' }
+    ];
+    if ((!data.courses || data.courses.length === 0) && (data.student.status === 'active' || data.student.status === 'verified')) {
+        data.courses = defaultSubjects;
     }
 
 
@@ -186,9 +194,12 @@ async function loadDashboardData() {
 
     // Payment Box
     const payBox = document.getElementById("paymentStatusBox");
-    const isVerified = currentStudent.status === 'verified';
+    const isVerified = currentStudent.status === 'verified' || currentStudent.status === 'active';
     const statusClass = isVerified ? 'status-verified' : (currentStudent.status === 'rejected' ? 'status-rejected' : 'status-pending');
     const statusLabel = isVerified ? 'Verified & Active' : (currentStudent.status === 'rejected' ? 'Payment Rejected' : 'Pending Verification');
+
+    const subjectsCountEl = document.getElementById("activeSubjectsCount");
+    if (subjectsCountEl) subjectsCountEl.textContent = "8";
 
     const paymentInfo = currentPayments[0] || {};
 
@@ -232,8 +243,9 @@ async function loadAnnouncements() {
         const res = await fetch(`${API_BASE}/api/announcements`);
         if (res.ok) {
             const data = await res.json();
-            if (data.announcements && data.announcements.length > 0) {
-                listEl.innerHTML = data.announcements.map(a => `
+            const list = Array.isArray(data) ? data : (data.announcements || []);
+            if (list.length > 0) {
+                listEl.innerHTML = list.map(a => `
                     <div class="notice-item">
                         <strong style="color:#1e3a8a; display:block; margin-bottom:4px;">${escapeHtml(a.title)}</strong>
                         <p style="margin:0; color:#334155;">${escapeHtml(a.message)}</p>
@@ -356,6 +368,7 @@ function setupEventListeners() {
 
                 // Save to server and backup to Google Drive
                 let driveUploaded = false;
+                let uploadedDriveUrl = null;
                 const DEFAULT_DRIVE_WEBHOOK = "https://script.google.com/macros/s/AKfycbyi9sbhUiJSupYRo-KfXC5XDOwbO3Jt9rEQ2baq53K6c5wtYoDwCPs8OpXmJ88gwTuVKQ/exec";
                 const directWebhookUrl = localStorage.getItem("oav_drive_webhook_url") || window.OAV_DRIVE_WEBHOOK_URL || DEFAULT_DRIVE_WEBHOOK;
                 if (directWebhookUrl && directWebhookUrl.startsWith("https://script.google.com/")) {
@@ -394,7 +407,8 @@ function setupEventListeners() {
 
                         if (driveData && (driveData.fileUrl || driveData.webViewLink)) {
                             driveUploaded = true;
-                            console.log("[Dashboard] Photo uploaded directly to Google Drive:", driveData.fileUrl || driveData.webViewLink);
+                            uploadedDriveUrl = driveData.fileUrl || driveData.webViewLink;
+                            console.log("[Dashboard] Photo uploaded directly to Google Drive:", uploadedDriveUrl);
                         }
                     } catch (driveErr) {
                         console.warn("[Dashboard] Direct Drive upload warning:", driveErr);
@@ -408,6 +422,7 @@ function setupEventListeners() {
                     body: JSON.stringify({
                         photo: highQualityPhoto,
                         highResPhoto: highQualityPhoto,
+                        driveFileUrl: uploadedDriveUrl || undefined,
                         enrollmentId: enrollmentKey || (currentStudent ? currentStudent.enrollment_id : "")
                     })
                 });

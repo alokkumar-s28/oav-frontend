@@ -174,10 +174,18 @@ window.studyEngine = (function () {
         currentGrade = grade;
         try { renderSkeletonLoaders(); } catch (e) { }
 
+        let isAuthorized = false;
         try {
-            await verifyAuth();
+            isAuthorized = await verifyAuth();
         } catch (e) {
             console.warn("verifyAuth notice:", e);
+            isAuthorized = false;
+        }
+
+        if (!isAuthorized) {
+            try { setupMobileMenu(); } catch (e) { console.error("setupMobileMenu err:", e); }
+            try { setupMobileBottomNav(); } catch (e) { console.error("setupMobileBottomNav err:", e); }
+            return;
         }
 
         try {
@@ -201,13 +209,38 @@ window.studyEngine = (function () {
         try { setupAdminPreviewBanner(); } catch (e) { console.error("setupAdminPreviewBanner err:", e); }
     }
 
-    function isDeviceAdminUnlocked() {
+    let cachedAdminSession = null;
+
+    function safeHttpUrl(rawUrl) {
+        const val = String(rawUrl || "").trim();
+        if (!val) return "";
+        if (/^(https?:\/\/|\/)/i.test(val)) return val;
+        return "";
+    }
+
+    async function checkAdminSession() {
+        if (cachedAdminSession !== null) return cachedAdminSession;
         try {
             const token = sessionStorage.getItem("oav_admin_token");
-            return Boolean(token && token.trim() === "oav-mantra.2026");
+            const headers = token ? { "Authorization": `Bearer ${token}` } : {};
+            const res = await fetch(`${API_BASE}/api/admin/session`, {
+                credentials: "include",
+                headers
+            });
+            if (res.ok) {
+                const data = await res.json().catch(() => ({}));
+                cachedAdminSession = Boolean(data && data.authenticated);
+                return cachedAdminSession;
+            }
         } catch (e) {
-            return false;
+            console.warn("Admin session check failed:", e);
         }
+        cachedAdminSession = false;
+        return false;
+    }
+
+    function isDeviceAdminUnlocked() {
+        return cachedAdminSession === true;
     }
 
     function setupAdminPreviewBanner() {
@@ -439,11 +472,13 @@ window.studyEngine = (function () {
 
     async function verifyAuth() {
         // STRICT DEVICE CHECK: Inspection / preview is ONLY active on the device where Admin Panel is unlocked
-        const isAdminUnlocked = isDeviceAdminUnlocked();
+        const isAdminUnlocked = await checkAdminSession();
 
+        let sessionCheckResponded = false;
         try {
             const res = await fetch(`${API_BASE}/api/student/me`, { credentials: "include" });
             if (res.ok) {
+                sessionCheckResponded = true;
                 const data = await res.json();
                 if (data.authenticated && data.student && (data.student.status === 'active' || data.student.status === 'verified')) {
                     currentStudent = data.student;
@@ -451,11 +486,13 @@ window.studyEngine = (function () {
             }
         } catch (e) { }
 
-        if (!currentStudent) {
-            const saved = JSON.parse(localStorage.getItem('oav_current_student') || 'null');
-            if (saved && (saved.status === 'active' || saved.status === 'verified')) {
-                currentStudent = saved;
-            }
+        if (!currentStudent && !sessionCheckResponded) {
+            try {
+                const saved = JSON.parse(localStorage.getItem('oav_current_student') || 'null');
+                if (saved && (saved.status === 'active' || saved.status === 'verified')) {
+                    currentStudent = saved;
+                }
+            } catch (e) { }
         }
 
         const authSlot = document.getElementById('authNavSlot');
@@ -511,6 +548,33 @@ window.studyEngine = (function () {
             `;
             if (authSlot) authSlot.innerHTML = guestHtml;
             if (userPill) userPill.innerHTML = "";
+
+            const lockCardHtml = `
+                <div style="grid-column: 1 / -1; width: 100%; box-sizing: border-box;">
+                    <div class="empty-state-box" style="background:#ffffff; border:1.5px solid #e2e8f0; border-radius:16px; padding:36px 24px; text-align:center; max-width:640px; margin:12px auto;">
+                        <div class="empty-state-icon" style="background:#fef2f2; color:#dc2626; margin:0 auto 14px;">
+                            <i class="fas fa-lock"></i>
+                        </div>
+                        <h3 style="margin:0 0 8px; color:#0f172a; font-size:1.25rem;">Class ${escapeHtml(currentGrade)} Study Portal Locked</h3>
+                        <p style="margin:0 0 20px; color:#475569; font-size:0.95rem; line-height:1.5;">
+                            Video lectures, chapter notes, live classes, and quizzes are reserved for verified students. Please sign in with your verified Enrollment ID or enroll to unlock Class ${escapeHtml(currentGrade)}.
+                        </p>
+                        <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+                            <a href="login.html" class="watch-btn" style="text-decoration:none; padding:10px 22px; display:inline-flex; align-items:center; gap:8px;">
+                                <i class="fas fa-sign-in-alt"></i> Student Login
+                            </a>
+                            <a href="index.html#enrollmentSection" class="watch-btn" style="background:#10b981; text-decoration:none; padding:10px 22px; display:inline-flex; align-items:center; gap:8px;">
+                                <i class="fas fa-user-plus"></i> Enroll Now
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            `;
+            const vGrid = document.querySelector('.video-grid');
+            const mGrid = document.querySelector('.materials-grid');
+            if (vGrid) vGrid.innerHTML = lockCardHtml;
+            if (mGrid) mGrid.innerHTML = '';
+            return false;
         }
 
         return true;
@@ -960,7 +1024,7 @@ window.studyEngine = (function () {
                         <div class="thumb-play-btn">
                             <i class="fas fa-play"></i>
                         </div>
-                        <span class="thumb-badge-duration"><i class="far fa-clock"></i> 15 Mins</span>
+                        <span class="thumb-badge-duration"><i class="far fa-clock"></i> ${escapeHtml(lesson.duration_minutes ? `${lesson.duration_minutes} Mins` : '15 Mins')}</span>
                         ${isPlaying ? '<span class="thumb-badge-active-now"><i class="fas fa-play"></i> Playing</span>' : ''}
                         ${isDone ? '<span class="thumb-badge-done"><i class="fas fa-check-circle"></i> Mastered</span>' : ''}
                     </div>
@@ -1026,6 +1090,7 @@ window.studyEngine = (function () {
             materialsGrid.innerHTML = filteredNotes.map(note => {
                 const subObj = allSubjectList.find(s => s.name.toLowerCase() === (note.subject || '').toLowerCase());
                 const accentColor = subObj ? subObj.color : 'var(--class-color, #2563eb)';
+                const safeFileUrl = safeHttpUrl(note.file_url);
 
                 return `
                     <div class="material-card" style="border-left: 4px solid ${accentColor} !important;">
@@ -1038,8 +1103,8 @@ window.studyEngine = (function () {
                             ${note.content ? `<p class="material-desc">${escapeHtml(note.content.slice(0, 110))}${note.content.length > 110 ? '...' : ''}</p>` : ''}
                         </div>
                         <div class="material-card-actions">
-                            ${note.file_url ? `
-                                <a href="${escapeHtml(note.file_url)}" target="_blank" rel="noopener" class="watch-btn" style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; width:100%; box-sizing:border-box;">
+                            ${safeFileUrl ? `
+                                <a href="${escapeHtml(safeFileUrl)}" target="_blank" rel="noopener" class="watch-btn" style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; width:100%; box-sizing:border-box;">
                                     <i class="fas fa-file-download"></i> Download / View PDF
                                 </a>
                             ` : `
@@ -1347,15 +1412,23 @@ window.studyEngine = (function () {
         const newStatus = !isDone;
 
         try {
-            await fetch(`${API_BASE}/api/progress`, {
+            const res = await fetch(`${API_BASE}/api/progress`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
                 body: JSON.stringify({ lessonId: id, completed: newStatus })
             });
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || 'Failed to update lesson progress.');
+            }
 
             if (newStatus) completedLessonIds.add(id);
             else completedLessonIds.delete(id);
+
+            try {
+                localStorage.setItem(`oav_done_${currentGrade}`, JSON.stringify(Array.from(completedLessonIds)));
+            } catch (e) { }
 
             if (currentActiveLesson && currentActiveLesson.id === id) {
                 syncPlayerMasteredBtn(newStatus);
@@ -1364,7 +1437,7 @@ window.studyEngine = (function () {
             renderLessons();
             try { enhanceHeroSection(); } catch (e) { }
         } catch (e) {
-            alert('Failed to update lesson progress.');
+            alert(e.message || 'Failed to update lesson progress.');
         }
     }
 
