@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const { sbQuery, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
 const { sendStudentStatusEmail } = require("./_mailer");
+const { getProviderStatus, dispatchStudentAndParentAlert, runIncompleteClassCheck } = require("./_messenger");
 
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "oav-mantra.2026";
 const COOKIE_NAME = "oav_admin_session";
@@ -379,6 +380,65 @@ module.exports = async function handler(req, res) {
       const wr = await sbWriteSchemaSafe("announcements", "POST", { title, message, type, is_active: true });
       if (!wr.ok) return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to publish announcement." });
       return res.status(201).json({ success: true });
+    }
+
+    if (route === "alerts" && method === "GET") {
+      let minAgeHours = 24;
+      try {
+        const parsedUrl = new URL(req.url || "/", "http://localhost");
+        const hParam = parsedUrl.searchParams.get("hours");
+        if (hParam !== null && hParam !== "") minAgeHours = Number(hParam);
+      } catch (_) {}
+      const summary = await runIncompleteClassCheck({ dryRun: true, minAgeHours });
+      return res.status(200).json(summary);
+    }
+
+    if (route === "alerts/run" && method === "POST") {
+      const minAgeHours = body.minAgeHours !== undefined ? Number(body.minAgeHours) : 24;
+      const summary = await runIncompleteClassCheck({ dryRun: false, minAgeHours });
+      return res.status(200).json({ success: true, ...summary });
+    }
+
+    if (route === "alerts/test" && method === "POST") {
+      const enrollmentId = String(body.enrollmentId || body.enrollment_id || "").trim();
+      const lessonId = Number(body.lessonId || body.lesson_id);
+      const alertType = body.alertType === "incomplete" ? "incomplete" : "not_viewed";
+      if (!enrollmentId) return res.status(400).json({ error: "Enrollment ID is required." });
+
+      const sRes = await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(enrollmentId)}&select=*`);
+      const students = (await sRes.json().catch(() => [])) || [];
+      if (!students.length) return res.status(404).json({ error: "Student not found." });
+      const student = students[0];
+      if (!student.parent_mobile) {
+        return res.status(400).json({ error: "This student has not added a Parent/Guardian mobile number yet." });
+      }
+
+      let lesson = { id: lessonId || 1, title: body.lessonTitle || "Pending Class Reminder", subject: body.subject || "Academic Class" };
+      if (lessonId) {
+        const lRes = await sbQuery(`lessons?id=eq.${lessonId}&select=*`);
+        const lRows = (await lRes.json().catch(() => [])) || [];
+        if (lRows[0]) lesson = lRows[0];
+      }
+
+      const dispatch = await dispatchStudentAndParentAlert({ student, lesson, alertType });
+      if (lesson.id) {
+        await sbWriteSchemaSafe("class_alert_logs", "POST", {
+          enrollment_id: student.enrollment_id,
+          lesson_id: lesson.id,
+          student_mobile: dispatch.studentMobile,
+          parent_mobile: dispatch.parentMobile,
+          alert_type: alertType,
+          channel: dispatch.channel,
+          delivery_status: dispatch.deliveryStatus,
+          provider_summary: dispatch.summary,
+          sent_at: new Date().toISOString()
+        });
+      }
+      return res.status(200).json({ success: true, ...dispatch });
+    }
+
+    if (route === "messaging-config" && method === "GET") {
+      return res.status(200).json(getProviderStatus());
     }
 
     if (route === "drive-config") {

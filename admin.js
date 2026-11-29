@@ -116,6 +116,256 @@ function extractYouTubeId(url) {
     return null;
 }
 
+let alertsEventsBound = false;
+
+function showAlertsActionStatus(message, tone = "info") {
+    const box = document.getElementById("alertsActionStatus");
+    if (!box) return;
+    const styles = {
+        success: { bg: "#f0fdf4", border: "#86efac", color: "#166534" },
+        warning: { bg: "#fffbeb", border: "#fcd34d", color: "#92400e" },
+        error: { bg: "#fef2f2", border: "#fca5a5", color: "#991b1b" },
+        info: { bg: "#eff6ff", border: "#93c5fd", color: "#1e40af" }
+    }[tone] || { bg: "#eff6ff", border: "#93c5fd", color: "#1e40af" };
+    box.style.display = "block";
+    box.style.background = styles.bg;
+    box.style.border = `1px solid ${styles.border}`;
+    box.style.color = styles.color;
+    box.textContent = message;
+}
+
+function renderProviderPills(providerStatus, schemaReady) {
+    const banner = document.getElementById("alertsProviderBanner");
+    if (!banner) return;
+    const ps = providerStatus || {};
+    const pills = [
+        { label: "Fast2SMS", ok: Boolean(ps.fast2sms || ps.fast2smsConfigured) },
+        { label: "Twilio SMS", ok: Boolean(ps.twilio || ps.twilioConfigured) },
+        { label: "WhatsApp Cloud", ok: Boolean(ps.whatsappCloud || ps.whatsapp || ps.whatsappConfigured) },
+        { label: "Email Backup", ok: Boolean(ps.smtpBackup || ps.email || ps.emailConfigured || ps.smtpConfigured) }
+    ];
+    let html = `<strong style="color:#0f172a; margin-right:4px;">Gateways:</strong>`;
+    html += pills.map(p => `
+        <span style="display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:700; ${p.ok ? "background:#dcfce7; color:#166534;" : "background:#f1f5f9; color:#64748b;"}">
+            <i class="fas ${p.ok ? "fa-check-circle" : "fa-circle"}"></i> ${escapeHtml(p.label)}
+        </span>
+    `).join("");
+
+    if (schemaReady && (!schemaReady.hasParentColumn || !schemaReady.logsTableReady)) {
+        html += `<span style="margin-left:auto; background:#fef3c7; color:#92400e; padding:4px 10px; border-radius:8px; font-size:0.78rem; font-weight:700;"><i class="fas fa-database"></i> Run supabase/add_parent_alerts.sql in Supabase SQL Editor</span>`;
+    }
+    banner.innerHTML = html;
+}
+
+async function runManualAlertsCheck() {
+    const btn = document.getElementById("runAlertsCheckBtn");
+    const hoursSelect = document.getElementById("alertHoursFilter");
+    const minAgeHours = hoursSelect ? Number(hoursSelect.value) : 24;
+    const orig = btn ? btn.innerHTML : "";
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Running Check...`;
+    }
+    try {
+        const res = await adminFetch("/api/admin/alerts/run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ minAgeHours })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to run alert check.");
+        const sent = Number(data.alertsSentCount || 0);
+        const pending = Number(data.pendingCount || 0);
+        const skipped = Number(data.skippedAlreadyAlerted || 0);
+        showAlertsActionStatus(
+            `Check complete: Dispatched ${sent} alert(s), ${pending} total overdue class item(s), skipped ${skipped} already-alerted.`,
+            sent > 0 ? "success" : "info"
+        );
+        await loadAlertsSection();
+    } catch (err) {
+        showAlertsActionStatus(err.message || "Error running alert check.", "error");
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    }
+}
+
+async function sendTestAlertForStudent(btn) {
+    if (!btn) return;
+    const enrollmentId = btn.getAttribute("data-enrollment-id");
+    const lessonId = btn.getAttribute("data-lesson-id");
+    const lessonTitle = btn.getAttribute("data-lesson-title");
+    const subject = btn.getAttribute("data-subject");
+    const alertType = btn.getAttribute("data-alert-type") || "not_viewed";
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i>`;
+
+    try {
+        const res = await adminFetch("/api/admin/alerts/test", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enrollmentId, lessonId: Number(lessonId) || lessonId, lessonTitle, subject, alertType })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to send test alert.");
+        showAlertsActionStatus(
+            `Alert sent for ${enrollmentId}: ${data.summary || data.deliveryStatus || "Dispatched"} (Student: ${data.studentMobile || "-"}, Parent: ${data.parentMobile || "-"})`,
+            "success"
+        );
+        await loadAlertsSection();
+    } catch (err) {
+        showAlertsActionStatus(err.message || "Could not send test alert.", "error");
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
+    }
+}
+
+function initAlertsControls() {
+    if (alertsEventsBound) return;
+    alertsEventsBound = true;
+
+    const refreshBtn = document.getElementById("refreshAlertsBtn");
+    if (refreshBtn) refreshBtn.addEventListener("click", () => loadAlertsSection());
+
+    const runBtn = document.getElementById("runAlertsCheckBtn");
+    if (runBtn) runBtn.addEventListener("click", runManualAlertsCheck);
+
+    const hoursSelect = document.getElementById("alertHoursFilter");
+    if (hoursSelect) hoursSelect.addEventListener("change", () => loadAlertsSection());
+
+    const pendingBody = document.getElementById("pendingAlertsTableBody");
+    if (pendingBody) {
+        pendingBody.addEventListener("click", (e) => {
+            const btn = e.target.closest('button[data-action="send-test-alert"]');
+            if (btn) sendTestAlertForStudent(btn);
+        });
+    }
+}
+
+async function loadAlertsSection() {
+    initAlertsControls();
+    const pendingBody = document.getElementById("pendingAlertsTableBody");
+    const logsBody = document.getElementById("alertLogsTableBody");
+    const hoursSelect = document.getElementById("alertHoursFilter");
+    const hours = hoursSelect ? Number(hoursSelect.value) : 24;
+
+    if (pendingBody) {
+        pendingBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:22px; color:#64748b;"><i class="fas fa-spinner fa-spin"></i> Checking attendance records...</td></tr>`;
+    }
+
+    try {
+        const res = await adminFetch(`/api/admin/alerts?hours=${encodeURIComponent(hours)}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Could not load attendance alerts.");
+
+        renderProviderPills(data.providerStatus, data.schemaReady);
+
+        const elStudents = document.getElementById("alertStatStudents");
+        const elMissing = document.getElementById("alertStatMissingParent");
+        const elPending = document.getElementById("alertStatPending");
+        const elSent = document.getElementById("alertStatSent");
+        if (elStudents) elStudents.textContent = String(data.activeStudents ?? 0);
+        if (elMissing) elMissing.textContent = String(data.studentsMissingParentNumber ?? 0);
+        if (elPending) elPending.textContent = String(data.pendingCount ?? 0);
+        const logs = Array.isArray(data.recentLogs) ? data.recentLogs : [];
+        if (elSent) elSent.textContent = String(logs.length);
+
+        const pendingItems = Array.isArray(data.pendingItems) ? data.pendingItems : [];
+        if (pendingBody) {
+            if (pendingItems.length === 0) {
+                pendingBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:#15803d; font-weight:600;"><i class="fas fa-check-circle"></i> All verified students are up-to-date on overdue classes (or alerts have already been sent).</td></tr>`;
+            } else {
+                pendingBody.innerHTML = pendingItems.map(item => {
+                    const typeBadge = item.alert_type === "incomplete"
+                        ? `<span style="background:#fef3c7; color:#92400e; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Viewed · Incomplete</span>`
+                        : `<span style="background:#fee2e2; color:#991b1b; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Not Viewed</span>`;
+                    const parentText = item.parent_mobile
+                        ? `<span style="color:#1d4ed8; font-weight:600;">P: ${escapeHtml(item.parent_mobile)}</span>`
+                        : `<span style="color:#b45309; font-weight:700;">Parent No. Missing</span>`;
+                    const canSend = Boolean(item.can_send && item.parent_mobile);
+                    return `
+                        <tr>
+                            <td>
+                                <strong>${escapeHtml(item.full_name || "Student")}</strong><br>
+                                <small style="color:#64748b; font-family:monospace;">${escapeHtml(item.enrollment_id)} · Class ${escapeHtml(item.student_class)}</small>
+                            </td>
+                            <td>
+                                <span style="color:#0f172a; font-family:monospace;">S: ${escapeHtml(item.student_mobile || "-")}</span><br>
+                                <small style="font-family:monospace;">${parentText}</small>
+                            </td>
+                            <td>
+                                <strong>${escapeHtml(item.lesson_title || "Lesson")}</strong><br>
+                                <small style="color:#64748b;">${escapeHtml(item.subject || "General")} (#${escapeHtml(String(item.lesson_id))})</small>
+                            </td>
+                            <td>${typeBadge}</td>
+                            <td>
+                                ${canSend
+                                    ? `<span style="background:#eff6ff; color:#1d4ed8; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Ready to Notify</span>`
+                                    : `<span style="background:#fef3c7; color:#92400e; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Blocked (No Parent No.)</span>`}
+                            </td>
+                            <td style="text-align:right;">
+                                <button type="button"
+                                    class="btn-admin btn-admin-secondary"
+                                    style="font-size:0.78rem; padding:6px 10px;"
+                                    data-action="send-test-alert"
+                                    data-enrollment-id="${escapeHtml(item.enrollment_id)}"
+                                    data-lesson-id="${escapeHtml(String(item.lesson_id))}"
+                                    data-lesson-title="${escapeHtml(item.lesson_title || "")}"
+                                    data-subject="${escapeHtml(item.subject || "")}"
+                                    data-alert-type="${escapeHtml(item.alert_type || "not_viewed")}"
+                                    ${canSend ? "" : "disabled title=\"Student must add parent number first\""}>
+                                    <i class="fas fa-paper-plane"></i> Send Alert
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join("");
+            }
+        }
+
+        if (logsBody) {
+            if (logs.length === 0) {
+                logsBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:22px; color:#64748b;">No class alerts have been dispatched yet.</td></tr>`;
+            } else {
+                logsBody.innerHTML = logs.slice(0, 50).map(log => {
+                    const sentDate = log.sent_at ? new Date(log.sent_at).toLocaleString("en-IN") : "-";
+                    const okStatus = String(log.delivery_status || "").toLowerCase();
+                    const statusBadge = okStatus === "sent"
+                        ? `<span style="background:#dcfce7; color:#166534; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">Sent</span>`
+                        : `<span style="background:#fef3c7; color:#92400e; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">${escapeHtml(log.delivery_status || "logged")}</span>`;
+                    return `
+                        <tr>
+                            <td style="font-size:0.82rem; color:#475569;">${escapeHtml(sentDate)}</td>
+                            <td><strong style="font-family:monospace;">${escapeHtml(log.enrollment_id)}</strong></td>
+                            <td style="font-size:0.82rem; font-family:monospace;">
+                                S: ${escapeHtml(log.student_mobile || "-")}<br>
+                                P: ${escapeHtml(log.parent_mobile || "-")}
+                            </td>
+                            <td style="font-size:0.82rem;">
+                                Lesson #${escapeHtml(String(log.lesson_id || "-"))}<br>
+                                <small style="color:#64748b;">${escapeHtml(log.alert_type || "not_viewed")}</small>
+                            </td>
+                            <td style="font-size:0.82rem; text-transform:uppercase; font-weight:600;">${escapeHtml(log.channel || "-")}</td>
+                            <td>
+                                ${statusBadge}<br>
+                                <small style="color:#64748b;">${escapeHtml(log.provider_summary || "")}</small>
+                            </td>
+                        </tr>
+                    `;
+                }).join("");
+            }
+        }
+    } catch (err) {
+        if (pendingBody) {
+            pendingBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:22px; color:#dc2626;">${escapeHtml(err.message || "Error loading attendance alerts.")}</td></tr>`;
+        }
+    }
+}
+
 async function adminFetch(url, options = {}) {
     let token = adminTokenInput ? adminTokenInput.value.trim() : '';
     if (!token) {
@@ -336,6 +586,20 @@ function renderView() {
         photoFilterEl.style.display = (currentTab === "photos" || currentTab === "students") ? "block" : "none";
     }
 
+    // Attendance & Parent Alerts Tab
+    const alertsSection = document.getElementById("alertsSection");
+    if (alertsSection) {
+        alertsSection.style.display = currentTab === "alerts" ? "block" : "none";
+    }
+    if (currentTab === "alerts") {
+        ["filterToolbar", "tableContent", "lessonsSection", "notesSection", "broadcastSection", "driveSection"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = "none";
+        });
+        loadAlertsSection();
+        return;
+    }
+
     // Google Drive Cloud Tab
     const driveSection = document.getElementById("driveSection");
     if (currentTab === "drive") {
@@ -527,6 +791,9 @@ function renderView() {
                             </td>
                             <td>
                                 <i class="fas fa-phone" style="color:#10b981; font-size:0.8rem;"></i> ${escapeHtml(s.mobile)}<br>
+                                ${s.parent_mobile
+                                    ? `<small style="color:#1d4ed8; font-weight:600; display:inline-block; margin:2px 0;"><i class="fas fa-user-shield"></i> Parent: ${escapeHtml(s.parent_mobile)}</small><br>`
+                                    : `<small style="background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:4px; font-weight:700; display:inline-block; margin:2px 0;"><i class="fas fa-exclamation-triangle"></i> Missing Parent No.</small><br>`}
                                 <small style="color:#64748b;">${escapeHtml(s.email)}</small>
                             </td>
                             <td><strong style="color:#1e3a8a;">Class ${escapeHtml(s.student_class)}</strong></td>

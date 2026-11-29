@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
@@ -13,16 +14,20 @@
     <link rel="apple-touch-icon" sizes="192x192" href="/apple-touch-icon.png?v=5.1">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="watch.css?v=2.0">
 </head>
+
 <body class="watch-body">
     <!-- Top YouTube Style Navigation Bar -->
     <header class="watch-navbar">
         <div class="watch-nav-inner">
             <div class="watch-nav-brand-group">
-                <a href="javascript:history.back()" class="watch-nav-back" id="navBackBtn" title="Back to Class Study Room">
+                <a href="javascript:history.back()" class="watch-nav-back" id="navBackBtn"
+                    title="Back to Class Study Room">
                     <i class="fas fa-arrow-left"></i>
                     <span class="back-text">Study Room</span>
                 </a>
@@ -47,15 +52,15 @@
     <!-- Main Container: Responsive 2-Column Desktop / Fluid Stack Mobile -->
     <main class="watch-container">
         <div class="watch-layout-grid">
-            
+
             <!-- LEFT / PRIMARY COLUMN (Player, Details, Tabs) -->
             <div class="watch-primary-col">
-                
+
                 <!-- TOP OF PAGE: Theater Video Player Stage -->
                 <div class="watch-player-wrapper" id="watchPlayerStickyWrapper">
                     <!-- Dynamic Ambient Glow behind the video -->
                     <div class="watch-ambient-glow" id="ambientGlow"></div>
-                    
+
                     <div class="watch-theater-stage" id="watchPlayerStage">
                         <div class="watch-viewport" id="watchViewport">
                             <div class="watch-loading-spinner">
@@ -79,12 +84,14 @@
                     <!-- Action Bar: Fully Mobile Responsive with Prev/Next, Mastered, Share -->
                     <div class="watch-action-bar">
                         <div class="watch-action-group-left">
-                            <button type="button" id="watchPrevBtn" class="watch-btn watch-btn-nav" title="Previous Lesson">
+                            <button type="button" id="watchPrevBtn" class="watch-btn watch-btn-nav"
+                                title="Previous Lesson">
                                 <i class="fas fa-backward-step"></i>
                                 <span>Prev</span>
                             </button>
 
-                            <button type="button" id="watchMasteredBtn" class="watch-btn watch-btn-master" title="Toggle Lesson Mastered">
+                            <button type="button" id="watchMasteredBtn" class="watch-btn watch-btn-master"
+                                title="Toggle Lesson Mastered">
                                 <i class="far fa-circle"></i>
                                 <span id="watchMasteredText">Mark Mastered</span>
                             </button>
@@ -94,17 +101,20 @@
                                 <i class="fas fa-forward-step"></i>
                             </button>
 
-                            <button type="button" id="watchReplayBtn" class="watch-btn watch-btn-subtle" title="Restart from beginning">
+                            <button type="button" id="watchReplayBtn" class="watch-btn watch-btn-subtle"
+                                title="Restart from beginning">
                                 <i class="fas fa-redo"></i>
                                 <span class="btn-label-desktop">Replay</span>
                             </button>
 
-                            <button type="button" id="watchStreamBtn" class="watch-btn watch-btn-subtle" title="Alternate CDN Stream">
+                            <button type="button" id="watchStreamBtn" class="watch-btn watch-btn-subtle"
+                                title="Alternate CDN Stream">
                                 <i class="fas fa-satellite-dish"></i>
                                 <span class="btn-label-desktop">Stream</span>
                             </button>
 
-                            <button type="button" id="watchShareBtn" class="watch-btn watch-btn-subtle" title="Share lesson link">
+                            <button type="button" id="watchShareBtn" class="watch-btn watch-btn-subtle"
+                                title="Share lesson link">
                                 <i class="fas fa-share-nodes"></i>
                                 <span class="btn-label-desktop">Share</span>
                             </button>
@@ -122,7 +132,8 @@
                 <!-- Integrated Learning Hub Tabs (Directly under video) -->
                 <div class="watch-tabs-card">
                     <div class="watch-tabs-nav" role="tablist">
-                        <button type="button" class="watch-tab-btn active" data-tab="overview" role="tab" aria-selected="true">
+                        <button type="button" class="watch-tab-btn active" data-tab="overview" role="tab"
+                            aria-selected="true">
                             <i class="fas fa-circle-info"></i>
                             <span>Overview</span>
                         </button>
@@ -144,11 +155,16 @@
                         <!-- TAB 1: Overview -->
                         <div class="watch-tab-pane active" id="tab-overview">
                             <div class="overview-box">
-                                <h4 class="overview-heading"><img src="OAV LOGO.png?v=5.1" alt="OAV Mantra" style="height:22px; width:auto; vertical-align:middle; margin-right:8px; border-radius:3px;"> Lesson Objective & Board Exam Insights</h4>
-                                <p class="overview-text" id="watchDescText">Loading comprehensive lesson overview and curriculum notes...</p>
+                                <h4 class="overview-heading"><img src="OAV LOGO.png?v=5.1" alt="OAV Mantra"
+                                        style="height:22px; width:auto; vertical-align:middle; margin-right:8px; border-radius:3px;">
+                                    Lesson Objective & Board Exam Insights</h4>
+                                <p class="overview-text" id="watchDescText">Loading comprehensive lesson overview and
+                                    curriculum notes...</p>
                                 <div class="overview-features">
-                                    <div class="feat-badge"><i class="fas fa-check"></i> Odisha Board & CBSE Aligned</div>
-                                    <div class="feat-badge"><i class="fas fa-mobile-screen"></i> Mobile Auto Landscape Fullscreen</div>
+                                    <div class="feat-badge"><i class="fas fa-check"></i> Odisha Board & CBSE Aligned
+                                    </div>
+                                    <div class="feat-badge"><i class="fas fa-mobile-screen"></i> Mobile Auto Landscape
+                                        Fullscreen</div>
                                     <div class="feat-badge"><i class="fas fa-bolt"></i> High-Yield Revision Focus</div>
                                 </div>
                             </div>
@@ -174,12 +190,16 @@
                         <div class="watch-tab-pane" id="tab-mynotes">
                             <div class="scratchpad-box">
                                 <div class="scratchpad-header">
-                                    <span><i class="fas fa-pencil"></i> Personal Lecture Notes (Auto-saved on this device)</span>
-                                    <button type="button" id="clearMyNotesBtn" class="scratchpad-clear-btn">Clear Notes</button>
+                                    <span><i class="fas fa-pencil"></i> Personal Lecture Notes (Auto-saved on this
+                                        device)</span>
+                                    <button type="button" id="clearMyNotesBtn" class="scratchpad-clear-btn">Clear
+                                        Notes</button>
                                 </div>
-                                <textarea id="studentNotesArea" class="scratchpad-textarea" placeholder="Jot down formulas, doubts, key timestamps, or chapter summaries while watching this video..."></textarea>
+                                <textarea id="studentNotesArea" class="scratchpad-textarea"
+                                    placeholder="Jot down formulas, doubts, key timestamps, or chapter summaries while watching this video..."></textarea>
                                 <div class="scratchpad-footer">
-                                    <span id="scratchpadSaveStatus"><i class="fas fa-cloud-arrow-up"></i> Saved automatically</span>
+                                    <span id="scratchpadSaveStatus"><i class="fas fa-cloud-arrow-up"></i> Saved
+                                        automatically</span>
                                 </div>
                             </div>
                         </div>
@@ -191,7 +211,7 @@
             <!-- RIGHT / SIDEBAR COLUMN (Up Next Playlist & Subject Chips) -->
             <div class="watch-sidebar-col" id="watchPlaylistSidebar">
                 <div class="playlist-sticky-card">
-                    
+
                     <!-- Syllabus Progress Header -->
                     <div class="playlist-header">
                         <div class="playlist-header-top">
@@ -199,7 +219,7 @@
                                 <h3 class="playlist-title"><i class="fas fa-layer-group"></i> Class Playlist</h3>
                                 <span class="playlist-count-pill" id="watchLessonsCount">0 Videos</span>
                             </div>
-                            
+
                             <!-- Autoplay Toggle Switch -->
                             <div class="autoplay-toggle-wrap" title="Automatically play next video when finished">
                                 <span class="autoplay-label">Autoplay</span>
@@ -250,7 +270,8 @@
             </div>
             <div class="watch-note-modal-body" id="modalNoteBody"></div>
             <div class="watch-note-modal-footer">
-                <button type="button" onclick="window.print()" class="watch-btn watch-btn-subtle"><i class="fas fa-print"></i> Print</button>
+                <button type="button" onclick="window.print()" class="watch-btn watch-btn-subtle"><i
+                        class="fas fa-print"></i> Print</button>
                 <button type="button" id="modalNoteDoneBtn" class="watch-btn watch-btn-room">Done Reading</button>
             </div>
         </div>
@@ -262,7 +283,8 @@
         </div>
     </footer>
 
-    <script src="supabase-client.js?v=5.0"></script>
-    <script src="watch.js?v=5.0"></script>
+    <script src="supabase-client.js?v=6.0"></script>
+    <script src="watch.js?v=6.0"></script>
 </body>
+
 </html>

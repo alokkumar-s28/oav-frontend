@@ -165,6 +165,145 @@
             color: #ffffff;
         }
 
+        .btn-class-locked {
+            background: #64748b !important;
+            color: #ffffff !important;
+            cursor: pointer !important;
+            opacity: 0.92;
+        }
+
+        .btn-class-locked:hover {
+            background: #475569 !important;
+        }
+
+        .parent-gate-banner {
+            background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+            border: 2px solid #f59e0b;
+            border-radius: 16px;
+            padding: 20px 22px;
+            margin-bottom: 24px;
+            box-shadow: 0 8px 24px rgba(245, 158, 11, 0.14);
+            display: none;
+        }
+
+        .parent-gate-banner.is-visible {
+            display: block;
+            animation: dashPulseBorder 2.4s ease-in-out infinite;
+        }
+
+        @keyframes dashPulseBorder {
+            0%, 100% { box-shadow: 0 8px 24px rgba(245, 158, 11, 0.14); }
+            50% { box-shadow: 0 8px 28px rgba(245, 158, 11, 0.34); }
+        }
+
+        .parent-gate-head {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            margin-bottom: 14px;
+        }
+
+        .parent-gate-icon {
+            width: 44px;
+            height: 44px;
+            min-width: 44px;
+            border-radius: 12px;
+            background: #f59e0b;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+        }
+
+        .parent-form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr auto;
+            gap: 12px;
+            align-items: end;
+        }
+
+        .parent-input-group label {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #78350f;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+
+        .parent-input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px 14px;
+            min-height: 46px;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            font-size: 16px;
+            font-family: inherit;
+            background: #ffffff;
+            color: #0f172a;
+        }
+
+        .parent-input:focus {
+            outline: none;
+            border-color: #2563eb;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+        }
+
+        .parent-save-btn {
+            min-height: 46px;
+            padding: 12px 22px;
+            border-radius: 10px;
+            border: none;
+            background: #2563eb;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 0.95rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            white-space: nowrap;
+            transition: background 0.2s;
+        }
+
+        .parent-save-btn:hover {
+            background: #1d4ed8;
+        }
+
+        .parent-form-feedback {
+            margin-top: 10px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            display: none;
+        }
+
+        .stats-mini-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            text-align: center;
+        }
+
+        .pending-class-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 14px;
+            background: #fff7ed;
+            border: 1px solid #fed7aa;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+
+        .pending-class-row:last-child {
+            margin-bottom: 0;
+        }
+
         .dash-grid {
             display: grid;
             grid-template-columns: 2fr 1fr;
@@ -760,6 +899,54 @@
             .btn-dash-action {
                 width: 100%;
             }
+
+            .parent-form-row {
+                grid-template-columns: 1fr;
+            }
+
+            .parent-save-btn {
+                width: 100%;
+            }
+
+            .pending-class-row {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .pending-class-row .btn-sm {
+                width: 100%;
+                text-align: center;
+                justify-content: center;
+            }
+
+            .course-item {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 12px;
+            }
+
+            .course-item .btn-sm {
+                text-align: center;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+            }
+
+            .stats-mini-grid {
+                grid-template-columns: 1fr 1fr 1fr;
+                gap: 8px;
+            }
+        }
+
+        @media (max-width: 720px) {
+            .parent-form-row {
+                grid-template-columns: 1fr;
+            }
+
+            .parent-save-btn {
+                width: 100%;
+            }
         }
 
         @media (max-width: 520px) {
@@ -948,6 +1135,35 @@
             </div>
         </section>
 
+        <!-- Mandatory Parent / Guardian Mobile Gate Banner -->
+        <section class="parent-gate-banner" id="parentGateBanner" aria-live="polite">
+            <div class="parent-gate-head">
+                <div class="parent-gate-icon"><i class="fas fa-user-shield"></i></div>
+                <div>
+                    <h2 style="margin:0 0 4px; font-size:1.15rem; color:#78350f; font-weight:800;">
+                        Parent / Guardian Mobile Number Required to Unlock Classes
+                    </h2>
+                    <p style="margin:0; color:#92400e; font-size:0.92rem; line-height:1.5;">
+                        Before entering your Class Study Portal, please add your Parent/Guardian's 10-digit mobile number. Automated class attendance &amp; incomplete lesson alerts will be sent to both your number and your parent's number.
+                    </p>
+                </div>
+            </div>
+            <form id="parentGateForm" class="parent-form-row">
+                <div class="parent-input-group">
+                    <label for="parentNameInput">Parent / Guardian Name (Optional)</label>
+                    <input type="text" id="parentNameInput" class="parent-input" placeholder="e.g. Rajesh Kumar" maxlength="100" autocomplete="name">
+                </div>
+                <div class="parent-input-group">
+                    <label for="parentMobileInput">Parent Mobile Number *</label>
+                    <input type="tel" id="parentMobileInput" class="parent-input" inputmode="numeric" maxlength="10" placeholder="10-digit number (different from yours)" required>
+                </div>
+                <button type="submit" id="parentGateSubmitBtn" class="parent-save-btn">
+                    <i class="fas fa-unlock-alt"></i> Save &amp; Unlock Classes
+                </button>
+            </form>
+            <div id="parentGateFeedback" class="parent-form-feedback"></div>
+        </section>
+
         <div class="dash-grid">
             <!-- Left Column: Syllabus Courses & Learning Progress -->
             <div>
@@ -964,7 +1180,7 @@
                         </div>
                     </div>
 
-                    <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px; text-align:center;">
+                    <div class="stats-mini-grid">
                         <div style="background:#f8fafc; padding:14px; border-radius:10px; border:1px solid #e2e8f0;">
                             <div style="font-size:1.4rem; font-weight:800; color:#2563eb;" id="lessonsCompletedCount">0
                             </div>
@@ -983,6 +1199,15 @@
                     </div>
                 </div>
 
+                <!-- Unviewed / Incomplete Classes Reminder -->
+                <div class="dash-card" id="pendingClassesCard" style="display:none; border-color:#fed7aa;">
+                    <h2 style="color:#9a3412;"><i class="fas fa-bell" style="color:#ea580c;"></i> Classes Pending Completion</h2>
+                    <p style="font-size:0.88rem; color:#7c2d12; margin:-8px 0 14px;">
+                        Complete pending lessons on time—if left unfinished for 24 hours, automated reminders are sent to both you and your parents.
+                    </p>
+                    <div id="pendingClassesList"></div>
+                </div>
+
                 <!-- Academic Subjects Portal Access -->
                 <div class="dash-card">
                     <h2><i class="fas fa-book-reader" style="color:#2563eb;"></i> Enrolled Academic Modules</h2>
@@ -994,6 +1219,18 @@
 
             <!-- Right Column: Status, Receipts, Announcements -->
             <div>
+                <!-- Parent / Guardian Contact Card -->
+                <div class="dash-card" id="parentContactCard">
+                    <h2><i class="fas fa-user-friends" style="color:#2563eb;"></i> Parent / Guardian Contact</h2>
+                    <div id="parentContactSummary" style="background:#f8fafc; border-radius:10px; padding:14px; border:1px solid #e2e8f0; margin-bottom:12px;">
+                        <p style="color:#64748b; font-size:0.9rem; margin:0;">Checking guardian phone status...</p>
+                    </div>
+                    <button type="button" class="btn-dash-action" id="editParentContactBtn"
+                        style="width:100%; justify-content:center; border:1px solid #cbd5e1;">
+                        <i class="fas fa-edit"></i> Update Parent Mobile
+                    </button>
+                </div>
+
                 <!-- Account Status & Payment Receipt -->
                 <div class="dash-card">
                     <h2><i class="fas fa-receipt" style="color:#10b981;"></i> Fee & Enrollment Status</h2>
@@ -1099,6 +1336,11 @@
                                 <span id="idCardMobile">---</span>
                             </div>
                             <div class="admit-info-item">
+                                <strong><i class="fas fa-user-friends" style="color:#fbbf24; font-size:0.75rem;"></i>
+                                    Parent Mobile:</strong>
+                                <span id="idCardParentMobile">Not Added</span>
+                            </div>
+                            <div class="admit-info-item">
                                 <strong><i class="fas fa-graduation-cap" style="color:#60a5fa; font-size:0.75rem;"></i>
                                     Academic Grade:</strong>
                                 <span id="idCardGradeRow">Class ---</span>
@@ -1176,8 +1418,8 @@
         </div>
     </div>
 
-    <script src="supabase-client.js?v=5.0"></script>
-    <script src="dashboard.js?v=5.0"></script>
+    <script src="supabase-client.js?v=6.0"></script>
+    <script src="dashboard.js?v=6.0"></script>
 </body>
 
 </html>

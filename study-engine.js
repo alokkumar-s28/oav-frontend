@@ -499,6 +499,39 @@ window.studyEngine = (function () {
         const userPill = document.getElementById('userPill');
 
         if (currentStudent) {
+            if (!isAdminUnlocked) {
+                const sMob = String(currentStudent.mobile || "").replace(/\D/g, "").slice(-10);
+                let pDigits = String(currentStudent.parent_mobile || "").replace(/\D/g, "");
+                if (pDigits.length === 12 && pDigits.startsWith("91")) pDigits = pDigits.slice(2);
+                if (pDigits.length === 11 && pDigits.startsWith("0")) pDigits = pDigits.slice(1);
+                const validParent = /^[6-9]\d{9}$/.test(pDigits) && pDigits !== sMob;
+                if (!validParent) {
+                    if (!document.getElementById("studyParentGateLock")) {
+                        const safeGrade = String(currentStudent.student_class || currentGrade || "")
+                            .replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
+                        const lockOverlay = document.createElement("div");
+                        lockOverlay.id = "studyParentGateLock";
+                        lockOverlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.92);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;";
+                        lockOverlay.innerHTML = `
+                            <div style="width:100%;max-width:460px;background:#ffffff;border-radius:18px;padding:28px 22px;text-align:center;box-shadow:0 24px 50px rgba(0,0,0,0.35);font-family:inherit;box-sizing:border-box;">
+                                <div style="width:62px;height:62px;margin:0 auto 14px;border-radius:50%;background:#fef3c7;color:#d97706;display:flex;align-items:center;justify-content:center;font-size:1.75rem;">
+                                    <i class="fas fa-user-shield"></i>
+                                </div>
+                                <h2 style="margin:0 0 8px;color:#0f172a;font-size:1.3rem;">Parent Number Required</h2>
+                                <p style="margin:0 0 20px;color:#475569;font-size:0.95rem;line-height:1.55;">
+                                    To unlock Class ${safeGrade} classes and automated attendance alerts, please add your parent/guardian mobile number on your Student Dashboard.
+                                </p>
+                                <a href="dashboard.html?require_parent=1" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;padding:12px 18px;background:#1d4ed8;color:#ffffff;font-weight:700;border-radius:12px;text-decoration:none;font-size:0.98rem;box-sizing:border-box;">
+                                    <i class="fas fa-arrow-right"></i> Go to Dashboard &amp; Add Parent No.
+                                </a>
+                            </div>
+                        `;
+                        document.body.appendChild(lockOverlay);
+                    }
+                    setTimeout(() => { window.location.replace("dashboard.html?require_parent=1"); }, 1200);
+                    return false;
+                }
+            }
             // Enforce single-class access: paid student only accesses their registered class unless device is unlocked by administrator
             if (currentStudent.student_class && !isAdminUnlocked) {
                 const enrolledClass = String(currentStudent.student_class).toUpperCase().replace(/CLASS/i, '').trim();
@@ -1305,6 +1338,16 @@ window.studyEngine = (function () {
     }
 
     function playLesson(id) {
+        try {
+            const base = typeof API_BASE !== "undefined" ? API_BASE : "";
+            fetch(`${base}/api/progress`, {
+                method: "POST",
+                credentials: "include",
+                keepalive: true,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ lessonId: Number(id) || id, status: "viewed" })
+            }).catch(() => {});
+        } catch (_) {}
         // Open dedicated YouTube-style watch page for this lesson
         window.location.href = `watch.html?id=${encodeURIComponent(id)}&class=${encodeURIComponent(currentGrade)}`;
     }

@@ -71,6 +71,349 @@ function getStudentRollNo(student) {
 
 let currentStudent = null;
 let currentPayments = [];
+let studentCompletedIds = [];
+let studentViewedIds = [];
+let parentGateEventsBound = false;
+let shouldPromptParentOnLoad = new URLSearchParams(window.location.search).get("require_parent") === "1";
+
+function normalizeIndianMobile(raw) {
+    if (!raw) return "";
+    let digits = String(raw).replace(/\D/g, "");
+    if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+    if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+    return /^[6-9]\d{9}$/.test(digits) ? digits : "";
+}
+
+function hasValidParentNumber(student) {
+    if (!student) return false;
+    const pMob = normalizeIndianMobile(student.parent_mobile);
+    const sMob = normalizeIndianMobile(student.mobile);
+    return Boolean(pMob && pMob !== sMob);
+}
+
+function focusParentContactForm(showWarning) {
+    const banner = document.getElementById("parentGateBanner");
+    if (banner) {
+        banner.style.display = "block";
+        banner.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    const feedback = document.getElementById("parentGateFeedback");
+    if (showWarning && feedback) {
+        feedback.style.display = "block";
+        feedback.style.color = "#b45309";
+        feedback.textContent = "Study Room is locked. Please save a valid 10-digit Parent/Guardian mobile number (different from your own) first.";
+    }
+    const input = document.getElementById("parentMobileInput");
+    if (input) {
+        setTimeout(() => input.focus(), 220);
+    }
+}
+
+function syncStudentLocalStorage() {
+    if (!currentStudent) return;
+    try {
+        const raw = localStorage.getItem("oav_student");
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.enrollment_id === currentStudent.enrollment_id) {
+            parsed.parent_mobile = currentStudent.parent_mobile || null;
+            parsed.parent_name = currentStudent.parent_name || null;
+            localStorage.setItem("oav_student", JSON.stringify(parsed));
+        }
+    } catch (_) {}
+}
+
+function applyParentGateUI(shouldPrompt = false) {
+    initParentGateControls();
+    const validParent = hasValidParentNumber(currentStudent);
+    const studyUrl = (currentStudent && classPageMap[currentStudent.student_class]) || "study-VI.html";
+
+    const banner = document.getElementById("parentGateBanner");
+    const contactCard = document.getElementById("parentContactCard");
+    const contactSummary = document.getElementById("parentContactSummary");
+    const nameInput = document.getElementById("parentNameInput");
+    const mobileInput = document.getElementById("parentMobileInput");
+
+    if (banner) {
+        if (!validParent) {
+            banner.style.display = "block";
+            if (nameInput && !nameInput.value && currentStudent?.parent_name) {
+                nameInput.value = currentStudent.parent_name;
+            }
+            if (mobileInput && !mobileInput.value && currentStudent?.parent_mobile) {
+                mobileInput.value = normalizeIndianMobile(currentStudent.parent_mobile) || currentStudent.parent_mobile;
+            }
+        } else if (!banner.dataset.editing) {
+            banner.style.display = "none";
+        }
+    }
+
+    if (contactCard && contactSummary) {
+        if (validParent) {
+            contactCard.style.display = "block";
+            const pMob = normalizeIndianMobile(currentStudent.parent_mobile);
+            const pName = escapeHtml(currentStudent.parent_name || "Parent / Guardian");
+            contactSummary.innerHTML = `
+                <div style="display:flex; flex-direction:column; gap:4px;">
+                    <div style="font-weight:700; color:#0f172a; font-size:0.98rem;">
+                        <i class="fas fa-user-shield" style="color:#16a34a; margin-right:6px;"></i>${pName}
+                    </div>
+                    <div style="color:#334155; font-size:0.95rem; font-family:monospace; font-weight:600;">
+                        +91 ${escapeHtml(pMob)}
+                    </div>
+                    <span style="display:inline-flex; align-items:center; gap:5px; width:fit-content; margin-top:4px; background:#dcfce7; color:#166534; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:700;">
+                        <i class="fas fa-check-circle"></i> Parent Alerts Active
+                    </span>
+                </div>
+            `;
+        } else {
+            contactCard.style.display = "none";
+        }
+    }
+
+    const studyBtn = document.getElementById("openStudyRoomBtn");
+    if (studyBtn) {
+        if (!validParent) {
+            studyBtn.classList.add("btn-class-locked");
+            studyBtn.href = "#parentGateBanner";
+            studyBtn.innerHTML = `<i class="fas fa-lock"></i> Add Parent No. to Unlock Study Room`;
+            studyBtn.title = "Add parent mobile number first to enter classes";
+        } else {
+            studyBtn.classList.remove("btn-class-locked");
+            studyBtn.href = studyUrl;
+            const cls = currentStudent?.student_class || "VI";
+            studyBtn.innerHTML = `<i class="fas fa-play-circle"></i> Open Class ${escapeHtml(cls)} Study Room`;
+            studyBtn.removeAttribute("title");
+        }
+    }
+
+    document.querySelectorAll(".course-enter-btn, .pending-enter-btn").forEach((btn) => {
+        const targetUrl = btn.getAttribute("data-study-url") || studyUrl;
+        if (!validParent) {
+            btn.classList.add("btn-class-locked");
+            btn.href = "#parentGateBanner";
+            btn.innerHTML = `<i class="fas fa-lock"></i> Locked`;
+        } else {
+            btn.classList.remove("btn-class-locked");
+            btn.href = targetUrl;
+            if (btn.classList.contains("pending-enter-btn")) {
+                btn.innerHTML = `<i class="fas fa-play"></i> Open Class`;
+            } else {
+                btn.innerHTML = `Enter <i class="fas fa-arrow-right"></i>`;
+            }
+        }
+    });
+
+    if (!validParent && shouldPrompt) {
+        focusParentContactForm(true);
+    }
+}
+
+async function handleParentContactSubmit(e) {
+    e.preventDefault();
+    if (!currentStudent) return;
+
+    const nameInput = document.getElementById("parentNameInput");
+    const mobileInput = document.getElementById("parentMobileInput");
+    const submitBtn = document.getElementById("parentGateSubmitBtn");
+    const feedback = document.getElementById("parentGateFeedback");
+
+    const parentName = nameInput ? nameInput.value.trim() : "";
+    const rawMobile = mobileInput ? mobileInput.value.trim() : "";
+    const cleanParentMobile = normalizeIndianMobile(rawMobile);
+    const cleanStudentMobile = normalizeIndianMobile(currentStudent.mobile);
+
+    const showFeedback = (msg, isError) => {
+        if (!feedback) return;
+        feedback.style.display = "block";
+        feedback.style.color = isError ? "#dc2626" : "#15803d";
+        feedback.textContent = msg;
+    };
+
+    if (!cleanParentMobile) {
+        showFeedback("Please enter a valid 10-digit Indian mobile number (starting with 6-9).", true);
+        if (mobileInput) mobileInput.focus();
+        return;
+    }
+
+    if (cleanStudentMobile && cleanParentMobile === cleanStudentMobile) {
+        showFeedback("Parent mobile number must be different from your own student mobile number.", true);
+        if (mobileInput) mobileInput.focus();
+        return;
+    }
+
+    const origHtml = submitBtn ? submitBtn.innerHTML : "";
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Saving...`;
+    }
+
+    try {
+        const res = await fetch(`${API_BASE}/api/student/parent-contact`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                enrollmentId: currentStudent.enrollment_id,
+                mobile: currentStudent.mobile,
+                parentMobile: cleanParentMobile,
+                parentName: parentName || "Parent / Guardian"
+            })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data.error || "Could not save parent mobile number.");
+        }
+
+        currentStudent.parent_mobile = data.parent_mobile || cleanParentMobile;
+        currentStudent.parent_name = data.parent_name || parentName || "Parent / Guardian";
+        syncStudentLocalStorage();
+
+        const banner = document.getElementById("parentGateBanner");
+        if (banner) delete banner.dataset.editing;
+
+        showFeedback("Parent contact saved! Study Room is now unlocked & automated alerts are active.", false);
+
+        if (window.location.search.includes("require_parent=")) {
+            const cleanUrl = window.location.pathname;
+            window.history.replaceState({}, "", cleanUrl);
+        }
+
+        setTimeout(() => {
+            applyParentGateUI(false);
+            if (feedback) feedback.style.display = "none";
+        }, 1200);
+    } catch (err) {
+        showFeedback(err.message || "Failed to save parent contact.", true);
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = origHtml;
+        }
+    }
+}
+
+function initParentGateControls() {
+    if (parentGateEventsBound) return;
+    parentGateEventsBound = true;
+
+    const form = document.getElementById("parentGateForm");
+    if (form) {
+        form.addEventListener("submit", handleParentContactSubmit);
+    }
+
+    const editBtn = document.getElementById("editParentContactBtn");
+    if (editBtn) {
+        editBtn.addEventListener("click", () => {
+            const banner = document.getElementById("parentGateBanner");
+            const nameInput = document.getElementById("parentNameInput");
+            const mobileInput = document.getElementById("parentMobileInput");
+            const feedback = document.getElementById("parentGateFeedback");
+            if (banner) {
+                banner.dataset.editing = "1";
+                banner.style.display = "block";
+                banner.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+            if (nameInput) nameInput.value = currentStudent?.parent_name || "";
+            if (mobileInput) {
+                mobileInput.value = normalizeIndianMobile(currentStudent?.parent_mobile) || "";
+                setTimeout(() => mobileInput.focus(), 200);
+            }
+            if (feedback) feedback.style.display = "none";
+        });
+    }
+
+    const studyBtn = document.getElementById("openStudyRoomBtn");
+    if (studyBtn) {
+        studyBtn.addEventListener("click", (e) => {
+            if (!hasValidParentNumber(currentStudent)) {
+                e.preventDefault();
+                focusParentContactForm(true);
+            }
+        });
+    }
+
+    const lockClickHandler = (e) => {
+        const trigger = e.target.closest(".course-enter-btn, .pending-enter-btn");
+        if (trigger && !hasValidParentNumber(currentStudent)) {
+            e.preventDefault();
+            focusParentContactForm(true);
+        }
+    };
+    const courseListEl = document.getElementById("courseModulesList");
+    if (courseListEl) courseListEl.addEventListener("click", lockClickHandler);
+    const pendingListEl = document.getElementById("pendingClassesList");
+    if (pendingListEl) pendingListEl.addEventListener("click", lockClickHandler);
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initParentGateControls);
+} else {
+    initParentGateControls();
+}
+
+async function loadPendingClassesForDashboard() {
+    const card = document.getElementById("pendingClassesCard");
+    const listEl = document.getElementById("pendingClassesList");
+    if (!card || !listEl || !currentStudent || !currentStudent.student_class) return;
+
+    try {
+        const res = await fetch(`${API_BASE}/api/lessons?class=${encodeURIComponent(currentStudent.student_class)}`, {
+            credentials: "include"
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const lessons = Array.isArray(data.lessons) ? data.lessons : (Array.isArray(data) ? data : []);
+        if (lessons.length === 0) {
+            card.style.display = "none";
+            return;
+        }
+
+        const completedSet = new Set(studentCompletedIds);
+        const viewedSet = new Set(studentViewedIds);
+        const pending = lessons.filter((l) => !completedSet.has(l.id));
+
+        card.style.display = "block";
+        if (pending.length === 0) {
+            listEl.innerHTML = `
+                <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:14px 16px; color:#166534; font-weight:600; display:flex; align-items:center; gap:10px;">
+                    <i class="fas fa-award" style="font-size:1.2rem;"></i>
+                    <span>All ${lessons.length} published Class ${escapeHtml(currentStudent.student_class)} classes are completed! Great job.</span>
+                </div>
+            `;
+            return;
+        }
+
+        const topPending = pending.slice(0, 5);
+        listEl.innerHTML = topPending.map((l) => {
+            const isViewed = viewedSet.has(l.id);
+            const watchUrl = `watch.html?id=${encodeURIComponent(l.id)}&class=${encodeURIComponent(currentStudent.student_class)}`;
+            const badge = isViewed
+                ? `<span style="background:#fef3c7; color:#92400e; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Viewed · Incomplete</span>`
+                : `<span style="background:#fee2e2; color:#991b1b; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Not Started</span>`;
+            return `
+                <div class="pending-class-row">
+                    <div class="pending-class-meta">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <strong style="color:#0f172a; font-size:0.95rem;">${escapeHtml(l.title)}</strong>
+                            ${badge}
+                        </div>
+                        <small style="color:#64748b;">${escapeHtml(l.subject || "General")} · Class ${escapeHtml(l.grade || currentStudent.student_class)}</small>
+                    </div>
+                    <a href="${watchUrl}" class="btn-sm pending-enter-btn" data-study-url="${watchUrl}" style="text-decoration:none; white-space:nowrap;">
+                        <i class="fas fa-play"></i> Open Class
+                    </a>
+                </div>
+            `;
+        }).join("") + (pending.length > 5
+            ? `<div style="margin-top:10px; font-size:0.84rem; color:#64748b; text-align:right;">+ ${pending.length - 5} more pending classes in your Study Room</div>`
+            : "");
+
+        applyParentGateUI(false);
+    } catch (e) {
+        console.warn("Could not load pending classes:", e);
+    }
+}
 
 document.addEventListener("DOMContentLoaded", async () => {
     try {
@@ -169,6 +512,7 @@ async function loadDashboardData() {
         studyBtn.href = studyUrl;
         studyBtn.innerHTML = `<i class="fas fa-play-circle"></i> Open Class ${currentStudent.student_class} Study Room`;
     }
+    applyParentGateUI(false);
 
     // Courses List
     const courseListEl = document.getElementById("courseModulesList");
@@ -179,7 +523,7 @@ async function loadDashboardData() {
                     <h3><i class="fas fa-book-open" style="color:#2563eb; margin-right:8px;"></i>${escapeHtml(c.title)}</h3>
                     <p>${escapeHtml(c.description)}</p>
                 </div>
-                <a href="${studyUrl}" class="btn-sm" style="text-decoration:none; padding:8px 16px;">
+                <a href="${studyUrl}" class="btn-sm course-enter-btn" data-study-url="${studyUrl}" style="text-decoration:none; padding:8px 16px;">
                     Enter <i class="fas fa-arrow-right"></i>
                 </a>
             </div>
@@ -218,11 +562,16 @@ async function loadDashboardData() {
 
 async function loadProgressData() {
     try {
+        applyParentGateUI(shouldPromptParentOnLoad);
+        shouldPromptParentOnLoad = false;
+
         const res = await fetch(`${API_BASE}/api/progress`, { credentials: "include" });
         if (res.ok) {
             const data = await res.json();
+            studentCompletedIds = Array.isArray(data.completed_lesson_ids) ? data.completed_lesson_ids : [];
+            studentViewedIds = Array.isArray(data.viewed_lesson_ids) ? data.viewed_lesson_ids : [];
             const totalLessons = data.totalLessons || 18;
-            const completed = data.completed_lesson_ids ? data.completed_lesson_ids.length : (data.completedLessons || 0);
+            const completed = studentCompletedIds.length ? studentCompletedIds.length : (data.completedLessons || 0);
             const quizzes = data.quiz_results ? data.quiz_results.length : 0;
 
             const percent = totalLessons > 0 ? Math.min(100, Math.round((completed / totalLessons) * 100)) : 0;
@@ -231,7 +580,10 @@ async function loadProgressData() {
             document.getElementById("progressBarFill").style.width = `${percent}%`;
             document.getElementById("lessonsCompletedCount").textContent = completed;
             document.getElementById("quizzesTakenCount").textContent = quizzes;
+
+            await loadPendingClassesForDashboard();
         }
+        applyParentGateUI(false);
     } catch (e) {
         console.warn("Could not load progress stats:", e);
     }
@@ -474,6 +826,11 @@ function setupEventListeners() {
             if (gradeRowEl) gradeRowEl.textContent = `Class ${currentStudent.student_class} (${currentStudent.school_type || 'OAV'})`;
             document.getElementById("idCardId").textContent = currentStudent.enrollment_id;
             document.getElementById("idCardMobile").textContent = currentStudent.mobile;
+            const idCardParentEl = document.getElementById("idCardParentMobile");
+            if (idCardParentEl) {
+                const pMob = normalizeIndianMobile(currentStudent.parent_mobile);
+                idCardParentEl.textContent = pMob ? `+91 ${pMob}` : "Not Added";
+            }
             document.getElementById("idCardDistrict").textContent = currentStudent.city;
             document.getElementById("idCardSchool").textContent = currentStudent.school || "State / Private School";
             renderStudentPhoto(currentStudent.photo);

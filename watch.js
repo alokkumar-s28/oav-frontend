@@ -288,6 +288,14 @@
             return { allowed: false, reason: student.status, student };
         }
 
+        const cleanSMob = String(student.mobile || "").replace(/\D/g, "").slice(-10);
+        let pDigits = String(student.parent_mobile || "").replace(/\D/g, "");
+        if (pDigits.length === 12 && pDigits.startsWith("91")) pDigits = pDigits.slice(2);
+        if (pDigits.length === 11 && pDigits.startsWith("0")) pDigits = pDigits.slice(1);
+        if (!/^[6-9]\d{9}$/.test(pDigits) || pDigits === cleanSMob) {
+            return { allowed: false, reason: "missing_parent_mobile", student };
+        }
+
         if (student.student_class) {
             const enrolledClass = String(student.student_class).toUpperCase().replace(/CLASS/i, '').trim();
             const classNormalMap = { "6": "VI", "7": "VII", "8": "VIII", "9": "IX", "10": "X", "VI": "VI", "VII": "VII", "VIII": "VIII", "IX": "IX", "X": "X" };
@@ -311,6 +319,25 @@
 
         const access = await verifyStudentAccess();
         if (!access.allowed) {
+            if (access.reason === "missing_parent_mobile") {
+                const viewport = document.getElementById("watchViewport") || document.body;
+                viewport.innerHTML = `
+                    <div style="width:100%;max-width:460px;margin:28px auto;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:26px 20px;text-align:center;color:#f8fafc;box-sizing:border-box;">
+                        <div style="width:56px;height:56px;margin:0 auto 12px;border-radius:50%;background:rgba(245,158,11,0.18);color:#fbbf24;display:flex;align-items:center;justify-content:center;font-size:1.5rem;">
+                            <i class="fas fa-user-shield"></i>
+                        </div>
+                        <h3 style="margin:0 0 8px;font-size:1.2rem;">Parent Mobile Number Required</h3>
+                        <p style="margin:0 0 18px;color:#cbd5e1;font-size:0.93rem;line-height:1.5;">
+                            Please add a valid parent/guardian mobile number in your Student Dashboard before watching classes.
+                        </p>
+                        <a href="dashboard.html?require_parent=1" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;padding:12px 16px;background:#2563eb;color:#ffffff;font-weight:700;border-radius:10px;text-decoration:none;box-sizing:border-box;">
+                            <i class="fas fa-arrow-right"></i> Add Parent No. in Dashboard
+                        </a>
+                    </div>
+                `;
+                setTimeout(() => { window.location.replace("dashboard.html?require_parent=1"); }, 1200);
+                return;
+            }
             if (access.reason === "wrong_class") {
                 alert(`Access Restricted: Your registered enrollment is for Class ${access.studentClass}. Redirecting to your Class ${access.studentClass} watch room.`);
                 window.location.replace(`watch.html?class=${access.studentClass}`);
@@ -438,10 +465,24 @@
         }
     }
 
+    const viewedLessonTrackSet = new Set();
     function playActiveLesson(lesson) {
         if (!lesson) return;
         currentActiveLesson = lesson;
         currentLessonId = lesson.id;
+        if (lesson.id && !viewedLessonTrackSet.has(String(lesson.id))) {
+            viewedLessonTrackSet.add(String(lesson.id));
+            try {
+                const base = typeof API_BASE !== "undefined" ? API_BASE : "";
+                fetch(`${base}/api/progress`, {
+                    method: "POST",
+                    credentials: "include",
+                    keepalive: true,
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ lessonId: Number(lesson.id) || lesson.id, status: "viewed" })
+                }).catch(() => {});
+            } catch (_) {}
+        }
 
         // Update URL query string without reloading page
         const newUrl = `watch.html?id=${lesson.id}&class=${targetGrade}`;

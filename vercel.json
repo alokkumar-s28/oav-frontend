@@ -39,10 +39,24 @@
       ]
     }
   ],
+  "crons": [
+    {
+      "path": "/api/cron/check-class-alerts",
+      "schedule": "0 13 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/admin/(.*)",
       "destination": "/api/admin?route=$1"
+    },
+    {
+      "source": "/api/student/parent-contact",
+      "destination": "/api/student-parent-contact"
+    },
+    {
+      "source": "/api/cron/check-class-alerts",
+      "destination": "/api/cron-class-alerts"
     },
     {
       "source": "/admin",

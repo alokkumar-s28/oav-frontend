@@ -37,13 +37,13 @@
     }
 
     // Strips missing columns reported by PostgREST (PGRST204) and retries up to 4 times
-    async function sbWriteSchemaSafe(endpoint, method, payload) {
+    async function sbWriteSchemaSafe(endpoint, method, payload, extraOptions = {}) {
         const cleanPayload = { ...payload };
         let res = null;
         let lastErr = null;
 
         for (let attempt = 0; attempt < 4; attempt++) {
-            res = await sbFetch(endpoint, { method, body: JSON.stringify(cleanPayload) });
+            res = await sbFetch(endpoint, { method, body: JSON.stringify(cleanPayload), ...extraOptions });
             if (res.ok) return { ok: true, res };
 
             lastErr = await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
@@ -56,6 +56,11 @@
             break;
         }
         return { ok: false, res, error: lastErr };
+    }
+
+    function normalizeIndianMobile(raw) {
+        const digits = String(raw || "").replace(/\D/g, "").slice(-10);
+        return /^[6-9]\d{9}$/.test(digits) ? digits : "";
     }
 
     function generateEnrollmentId() {
@@ -492,28 +497,52 @@
             return (await res.json().catch(() => [])) || [];
         },
 
-        // 8. Save or Unmark Lesson Progress
-        async saveProgress(enrollmentId, lessonId, completed = true) {
+        // 8. Save View Status or Mark/Unmark Lesson Progress
+        async saveProgress(enrollmentId, lessonId, completed = true, status = "") {
             if (!enrollmentId || !lessonId) return { success: true };
+            const cleanId = String(enrollmentId).trim();
+            const numLesson = Number(lessonId);
+
+            if (status === "viewed") {
+                try {
+                    const chk = await sbFetch(`lesson_progress?enrollment_id=eq.${encodeURIComponent(cleanId)}&lesson_id=eq.${numLesson}&select=lesson_id,status,completed_at`);
+                    if (chk.ok) {
+                        const existing = await chk.json().catch(() => []);
+                        if (existing && existing[0] && (existing[0].status === "completed" || (existing[0].status !== "viewed" && existing[0].completed_at))) {
+                            return { success: true, alreadyCompleted: true };
+                        }
+                    }
+                    await sbWriteSchemaSafe("lesson_progress", "POST", {
+                        enrollment_id: cleanId,
+                        lesson_id: numLesson,
+                        status: "viewed",
+                        viewed_at: new Date().toISOString(),
+                        completed_at: null
+                    }, { prefer: "resolution=merge-duplicates,return=representation" });
+                } catch (e) { }
+                return { success: true, status: "viewed" };
+            }
+
             if (completed === false) {
                 await sbFetch(
-                    `lesson_progress?enrollment_id=eq.${encodeURIComponent(enrollmentId)}&lesson_id=eq.${Number(lessonId)}`,
+                    `lesson_progress?enrollment_id=eq.${encodeURIComponent(cleanId)}&lesson_id=eq.${numLesson}`,
                     { method: "DELETE" }
                 ).catch(console.warn);
                 return { success: true, completed: false };
             }
 
+            const nowIso = new Date().toISOString();
             const payload = {
-                enrollment_id: enrollmentId,
-                lesson_id: Number(lessonId),
-                completed_at: new Date().toISOString()
+                enrollment_id: cleanId,
+                lesson_id: numLesson,
+                status: "completed",
+                viewed_at: nowIso,
+                completed_at: nowIso
             };
-            await sbFetch("lesson_progress", {
-                method: "POST",
-                prefer: "resolution=merge-duplicates",
-                body: JSON.stringify(payload)
+            await sbWriteSchemaSafe("lesson_progress", "POST", payload, {
+                prefer: "resolution=merge-duplicates,return=representation"
             }).catch(console.warn);
-            return { success: true, completed: true };
+            return { success: true, completed: true, status: "completed" };
         },
 
         // 8b. Retrieve Lesson Progress + Real Quiz History
@@ -524,18 +553,26 @@
             const targetGrade = String(studentClass || studentObj.student_class || "VI").toUpperCase();
 
             let completed_lesson_ids = [];
+            let viewed_lesson_ids = [];
             let quiz_results = [];
             let totalLessons = 0;
 
-            const [lpRes, qRes, lRes] = await Promise.all([
-                cleanId ? sbFetch(`lesson_progress?enrollment_id=eq.${encodeURIComponent(cleanId)}&select=lesson_id`).catch(() => null) : Promise.resolve(null),
+            let lpRes = cleanId ? await sbFetch(`lesson_progress?enrollment_id=eq.${encodeURIComponent(cleanId)}&select=lesson_id,status,completed_at,viewed_at`).catch(() => null) : null;
+            if (lpRes && !lpRes.ok && cleanId) {
+                lpRes = await sbFetch(`lesson_progress?enrollment_id=eq.${encodeURIComponent(cleanId)}&select=lesson_id`).catch(() => null);
+            }
+
+            const [qRes, lRes] = await Promise.all([
                 cleanId ? sbFetch(`quiz_results?enrollment_id=eq.${encodeURIComponent(cleanId)}&order=id.desc&select=id,subject,score,total,created_at`).catch(() => null) : Promise.resolve(null),
                 sbFetch(`lessons?student_class=eq.${encodeURIComponent(targetGrade)}&select=id`).catch(() => null)
             ]);
 
             if (lpRes && lpRes.ok) {
                 const rows = await lpRes.json().catch(() => []);
-                completed_lesson_ids = rows.map(r => r.lesson_id);
+                viewed_lesson_ids = rows.map(r => r.lesson_id);
+                completed_lesson_ids = rows
+                    .filter(r => r.status === "completed" || (!Object.prototype.hasOwnProperty.call(r, "status") && r.lesson_id) || (r.status !== "viewed" && r.completed_at))
+                    .map(r => r.lesson_id);
             }
             if (qRes && qRes.ok) {
                 quiz_results = (await qRes.json().catch(() => [])) || [];
@@ -556,6 +593,7 @@
 
             return {
                 completed_lesson_ids,
+                viewed_lesson_ids,
                 totalLessons,
                 completedLessons,
                 percentage,
@@ -611,6 +649,39 @@
             } catch (e) { }
 
             return { success: true, photo, drivePhotoUrl };
+        },
+
+        // 10. Save & Verify Parent/Guardian Mobile Number
+        async saveParentContact(enrollmentId, studentMobile, parentMobile, parentName) {
+            const cleanId = String(enrollmentId || "").trim().toUpperCase();
+            const stuMob = normalizeIndianMobile(studentMobile);
+            const parMob = normalizeIndianMobile(parentMobile);
+            const cleanParentName = String(parentName || "").trim().replace(/\s+/g, " ").slice(0, 120);
+
+            if (!cleanId) throw new Error("Enrollment ID is required.");
+            if (!parMob) throw new Error("Please enter a valid 10-digit Indian Parent/Guardian mobile number.");
+            if (stuMob && parMob === stuMob) {
+                throw new Error("Parent/Guardian mobile number must be different from your own registered mobile number.");
+            }
+
+            const patch = { parent_mobile: parMob };
+            if (cleanParentName) patch.parent_name = cleanParentName;
+
+            const wr = await sbWriteSchemaSafe(`students?enrollment_id=eq.${encodeURIComponent(cleanId)}`, "PATCH", patch);
+            if (!wr.ok) {
+                throw new Error((wr.error && wr.error.message) || "Failed to save parent mobile number.");
+            }
+
+            // Persist cleanly in session/localStorage
+            try {
+                const cur = JSON.parse(localStorage.getItem("oav_current_student") || "{}");
+                const merged = { ...cur, parent_mobile: parMob, parent_name: cleanParentName || cur.parent_name || "" };
+                localStorage.setItem("oav_current_student", JSON.stringify(merged));
+                localStorage.setItem("oav_student_session", JSON.stringify(merged));
+                return { success: true, parent_mobile: parMob, parent_name: merged.parent_name, student: merged };
+            } catch (e) {
+                return { success: true, parent_mobile: parMob, parent_name: cleanParentName };
+            }
         }
     };
 
@@ -647,6 +718,46 @@
                 targetUrl = `/api/admin?route=${encodeURIComponent(subPath)}${extraQuery}`;
             }
             return nativeFetch(targetUrl, { ...init, credentials: init.credentials || "include" });
+        }
+
+        // Forward cron triggers directly to serverless endpoint
+        if (url.startsWith("/api/cron/")) {
+            return nativeFetch(rawUrl, init);
+        }
+
+        // Forward Parent/Guardian contact save to Vercel Serverless first (falls back to Supabase bridge if 404/502)
+        if (url.startsWith("/api/student/parent-contact") && String(init.method || "GET").toUpperCase() === "POST") {
+            let parsedBody = {};
+            try { parsedBody = typeof init.body === "string" ? JSON.parse(init.body) : (init.body || {}); } catch (e) { }
+            try {
+                const srvRes = await nativeFetch("/api/student-parent-contact", { ...init, credentials: init.credentials || "include" });
+                if (srvRes.status !== 404 && srvRes.status !== 502 && srvRes.status !== 503) {
+                    if (srvRes.ok) {
+                        const cloneData = await srvRes.clone().json().catch(() => null);
+                        if (cloneData && cloneData.parent_mobile) {
+                            try {
+                                const cur = JSON.parse(localStorage.getItem("oav_current_student") || "{}");
+                                const merged = { ...cur, ...(cloneData.student || {}), parent_mobile: cloneData.parent_mobile, parent_name: cloneData.parent_name || cur.parent_name || "" };
+                                localStorage.setItem("oav_current_student", JSON.stringify(merged));
+                                localStorage.setItem("oav_student_session", JSON.stringify(merged));
+                            } catch (e) { }
+                        }
+                    }
+                    return srvRes;
+                }
+            } catch (e) { }
+            try {
+                const saved = JSON.parse(localStorage.getItem("oav_current_student") || "{}");
+                const res = await SupabaseAPI.saveParentContact(
+                    parsedBody.enrollmentId || parsedBody.enrollment_id || saved.enrollment_id,
+                    parsedBody.studentMobile || parsedBody.mobile || saved.mobile,
+                    parsedBody.parentMobile || parsedBody.parent_mobile,
+                    parsedBody.parentName || parsedBody.parent_name
+                );
+                return jsonResponse(res, 200);
+            } catch (err) {
+                return jsonResponse({ error: err.message || "Failed to save parent mobile." }, 400);
+            }
         }
 
         const reqMethod = String(init.method || "GET").toUpperCase();
@@ -744,9 +855,10 @@
                 } else {
                     const eId = body.enrollmentId || body.enrollment_id || studentObj.enrollment_id;
                     const lId = body.lessonId || body.lesson_id;
+                    const status = body.status || "";
                     const completed = body.completed !== false;
-                    await SupabaseAPI.saveProgress(eId, lId, completed);
-                    return jsonResponse({ success: true, completed }, 200);
+                    const saveRes = await SupabaseAPI.saveProgress(eId, lId, completed, status);
+                    return jsonResponse({ success: true, completed: saveRes.completed, status: saveRes.status || (completed ? "completed" : "removed") }, 200);
                 }
             }
             if (url.startsWith("/api/quiz") && reqMethod === "POST") {
