@@ -71,7 +71,7 @@ module.exports = async function handler(req, res) {
       parent_mobile: parentMob,
       parent_name: enriched.parent_name || "",
       student: enriched,
-      schemaWarning: !Object.prototype.hasOwnProperty.call(updatedRaw, "parent_mobile")
+      schemaWarning: Boolean(wr.schemaWarning || !Object.prototype.hasOwnProperty.call(updatedRaw, "parent_mobile"))
     });
   } catch (err) {
     console.error("[Parent Contact API Error]:", err);

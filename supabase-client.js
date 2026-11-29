@@ -51,6 +51,9 @@
             const colMatch = msg.match(/Could not find the '([^']+)' column/);
             if (colMatch && colMatch[1] && Object.prototype.hasOwnProperty.call(cleanPayload, colMatch[1])) {
                 delete cleanPayload[colMatch[1]];
+                if (Object.keys(cleanPayload).length === 0) {
+                    return { ok: true, res: null, schemaWarning: true };
+                }
                 continue;
             }
             break;
@@ -59,8 +62,76 @@
     }
 
     function normalizeIndianMobile(raw) {
-        const digits = String(raw || "").replace(/\D/g, "").slice(-10);
+        let digits = String(raw || "").replace(/\D/g, "");
+        if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+        if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
         return /^[6-9]\d{9}$/.test(digits) ? digits : "";
+    }
+
+    function getSavedParentContactLocal(enrollmentId) {
+        const cleanId = String(enrollmentId || "").trim().toUpperCase();
+        if (!cleanId) return null;
+        try {
+            const raw = localStorage.getItem(`oav_parent_contact_${cleanId}`);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                const mob = normalizeIndianMobile(parsed && parsed.parent_mobile);
+                if (mob) return { parent_mobile: mob, parent_name: parsed.parent_name || "" };
+            }
+        } catch (e) {}
+        for (const key of ["oav_current_student", "oav_student_session"]) {
+            try {
+                const s = JSON.parse(localStorage.getItem(key) || "null");
+                if (s && String(s.enrollment_id || "").trim().toUpperCase() === cleanId) {
+                    const mob = normalizeIndianMobile(s.parent_mobile);
+                    if (mob) return { parent_mobile: mob, parent_name: s.parent_name || "" };
+                }
+            } catch (e) {}
+        }
+        return null;
+    }
+
+    function persistParentContactLocal(enrollmentId, parentMobile, parentName) {
+        const cleanId = String(enrollmentId || "").trim().toUpperCase();
+        const mob = normalizeIndianMobile(parentMobile);
+        if (!cleanId || !mob) return;
+        const cleanName = String(parentName || "").trim();
+        try {
+            localStorage.setItem(`oav_parent_contact_${cleanId}`, JSON.stringify({
+                parent_mobile: mob,
+                parent_name: cleanName,
+                updatedAt: new Date().toISOString()
+            }));
+            for (const key of ["oav_current_student", "oav_student_session"]) {
+                const raw = localStorage.getItem(key);
+                if (!raw) continue;
+                const parsed = JSON.parse(raw);
+                if (parsed && String(parsed.enrollment_id || "").trim().toUpperCase() === cleanId) {
+                    parsed.parent_mobile = mob;
+                    if (cleanName || !parsed.parent_name) parsed.parent_name = cleanName || parsed.parent_name || "";
+                    localStorage.setItem(key, JSON.stringify(parsed));
+                }
+            }
+        } catch (e) {}
+    }
+
+    function mergePreservedParentContact(student) {
+        if (!student || !student.enrollment_id) return student;
+        const sMob = normalizeIndianMobile(student.mobile);
+        const dbPMob = normalizeIndianMobile(student.parent_mobile);
+        if (dbPMob && dbPMob !== sMob) {
+            persistParentContactLocal(student.enrollment_id, dbPMob, student.parent_name || "");
+            return { ...student, parent_mobile: dbPMob };
+        }
+        const saved = getSavedParentContactLocal(student.enrollment_id);
+        if (saved && saved.parent_mobile && saved.parent_mobile !== sMob) {
+            return {
+                ...student,
+                parent_mobile: saved.parent_mobile,
+                parent_name: student.parent_name || saved.parent_name || ""
+            };
+        }
+        return student;
     }
 
     function generateEnrollmentId() {
@@ -392,7 +463,7 @@
                 throw err;
             }
 
-            const enriched = { ...student, roll_no: computeRollNo(student) };
+            const enriched = mergePreservedParentContact({ ...student, roll_no: computeRollNo(student) });
             localStorage.setItem("oav_student_session", JSON.stringify(enriched));
             localStorage.setItem("oav_current_student", JSON.stringify(enriched));
             localStorage.setItem("oav_current_enrollment", enriched.enrollment_id);
@@ -410,16 +481,16 @@
                 if (res.ok) {
                     const list = await res.json();
                     if (list && list.length > 0) {
-                        const fresh = { ...list[0], roll_no: computeRollNo(list[0]) };
-                        if (fresh.status !== "active" && fresh.status !== "verified") {
+                        const merged = mergePreservedParentContact({ ...list[0], roll_no: computeRollNo(list[0]) });
+                        if (merged.status !== "active" && merged.status !== "verified") {
                             localStorage.removeItem("oav_student_session");
                             localStorage.removeItem("oav_current_student");
                             localStorage.removeItem("oav_current_enrollment");
-                            return fresh;
+                            return merged;
                         }
-                        localStorage.setItem("oav_student_session", JSON.stringify(fresh));
-                        localStorage.setItem("oav_current_student", JSON.stringify(fresh));
-                        return fresh;
+                        localStorage.setItem("oav_student_session", JSON.stringify(merged));
+                        localStorage.setItem("oav_current_student", JSON.stringify(merged));
+                        return merged;
                     } else {
                         // Student record deleted from DB
                         localStorage.removeItem("oav_student_session");
@@ -428,7 +499,7 @@
                         return null;
                     }
                 }
-                return local;
+                return mergePreservedParentContact(local);
             } catch (e) {
                 return null;
             }
@@ -672,7 +743,8 @@
                 throw new Error((wr.error && wr.error.message) || "Failed to save parent mobile number.");
             }
 
-            // Persist cleanly in session/localStorage
+            // Persist cleanly in session/localStorage & per-enrollment fallback
+            persistParentContactLocal(cleanId, parMob, cleanParentName);
             try {
                 const cur = JSON.parse(localStorage.getItem("oav_current_student") || "{}");
                 const merged = { ...cur, parent_mobile: parMob, parent_name: cleanParentName || cur.parent_name || "" };
@@ -735,12 +807,11 @@
                     if (srvRes.ok) {
                         const cloneData = await srvRes.clone().json().catch(() => null);
                         if (cloneData && cloneData.parent_mobile) {
-                            try {
-                                const cur = JSON.parse(localStorage.getItem("oav_current_student") || "{}");
-                                const merged = { ...cur, ...(cloneData.student || {}), parent_mobile: cloneData.parent_mobile, parent_name: cloneData.parent_name || cur.parent_name || "" };
-                                localStorage.setItem("oav_current_student", JSON.stringify(merged));
-                                localStorage.setItem("oav_student_session", JSON.stringify(merged));
-                            } catch (e) { }
+                            persistParentContactLocal(
+                                (cloneData.student && cloneData.student.enrollment_id) || parsedBody.enrollmentId || parsedBody.enrollment_id || (JSON.parse(localStorage.getItem("oav_current_student") || "{}").enrollment_id),
+                                cloneData.parent_mobile,
+                                cloneData.parent_name
+                            );
                         }
                     }
                     return srvRes;

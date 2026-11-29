@@ -111,14 +111,26 @@ function focusParentContactForm(showWarning) {
 
 function syncStudentLocalStorage() {
     if (!currentStudent) return;
+    const cleanId = String(currentStudent.enrollment_id || "").trim().toUpperCase();
+    const pMob = normalizeIndianMobile(currentStudent.parent_mobile);
+    const pName = currentStudent.parent_name || "";
     try {
-        const raw = localStorage.getItem("oav_student");
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.enrollment_id === currentStudent.enrollment_id) {
-            parsed.parent_mobile = currentStudent.parent_mobile || null;
-            parsed.parent_name = currentStudent.parent_name || null;
-            localStorage.setItem("oav_student", JSON.stringify(parsed));
+        if (cleanId && pMob) {
+            localStorage.setItem(`oav_parent_contact_${cleanId}`, JSON.stringify({
+                parent_mobile: pMob,
+                parent_name: pName,
+                updatedAt: new Date().toISOString()
+            }));
+        }
+        for (const key of ["oav_current_student", "oav_student_session"]) {
+            const raw = localStorage.getItem(key);
+            if (!raw) continue;
+            const parsed = JSON.parse(raw);
+            if (parsed && String(parsed.enrollment_id || "").trim().toUpperCase() === cleanId) {
+                parsed.parent_mobile = pMob || parsed.parent_mobile || null;
+                parsed.parent_name = pName || parsed.parent_name || null;
+                localStorage.setItem(key, JSON.stringify(parsed));
+            }
         }
     } catch (_) {}
 }
@@ -269,17 +281,22 @@ async function handleParentContactSubmit(e) {
         currentStudent.parent_name = data.parent_name || parentName || "Parent / Guardian";
         syncStudentLocalStorage();
 
-        const banner = document.getElementById("parentGateBanner");
-        if (banner) delete banner.dataset.editing;
-
-        showFeedback("Parent contact saved! Study Room is now unlocked & automated alerts are active.", false);
-
         if (window.location.search.includes("require_parent=")) {
             const cleanUrl = window.location.pathname;
             window.history.replaceState({}, "", cleanUrl);
         }
 
+        const banner = document.getElementById("parentGateBanner");
+        if (banner) {
+            banner.dataset.editing = "1";
+        }
+        applyParentGateUI(false);
+        showFeedback("Parent contact saved! Study Room is now unlocked & automated alerts are active.", false);
+
         setTimeout(() => {
+            if (banner) {
+                delete banner.dataset.editing;
+            }
             applyParentGateUI(false);
             if (feedback) feedback.style.display = "none";
         }, 1200);
@@ -477,10 +494,26 @@ async function loadDashboardData() {
     currentStudent = data.student;
     currentPayments = data.payments || [];
 
-    // Ensure persistent photo restoration across refreshes and offline sessions
+    // Ensure persistent photo & parent contact restoration across refreshes and offline sessions
     const enrollmentKey = String(currentStudent.enrollment_id || "").trim().toUpperCase();
     const localSaved = JSON.parse(localStorage.getItem('oav_current_student') || '{}');
     const localPhoto = localStorage.getItem(`oav_student_photo_${enrollmentKey}`) || localSaved.photo;
+    const savedParentRaw = enrollmentKey ? localStorage.getItem(`oav_parent_contact_${enrollmentKey}`) : null;
+    if (!hasValidParentNumber(currentStudent)) {
+        try {
+            const parsedParent = savedParentRaw ? JSON.parse(savedParentRaw) : null;
+            const candidateMob = (parsedParent && parsedParent.parent_mobile) || (String(localSaved.enrollment_id || "").trim().toUpperCase() === enrollmentKey ? localSaved.parent_mobile : "");
+            const candidateName = (parsedParent && parsedParent.parent_name) || localSaved.parent_name || "";
+            const normCand = normalizeIndianMobile(candidateMob);
+            if (normCand && normCand !== normalizeIndianMobile(currentStudent.mobile)) {
+                currentStudent.parent_mobile = normCand;
+                if (candidateName && !currentStudent.parent_name) currentStudent.parent_name = candidateName;
+                syncStudentLocalStorage();
+            }
+        } catch (_) {}
+    } else {
+        syncStudentLocalStorage();
+    }
 
     if (!currentStudent.photo && localPhoto) {
         currentStudent.photo = localPhoto;

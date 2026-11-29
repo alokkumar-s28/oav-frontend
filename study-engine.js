@@ -501,10 +501,27 @@ window.studyEngine = (function () {
         if (currentStudent) {
             if (!isAdminUnlocked) {
                 const sMob = String(currentStudent.mobile || "").replace(/\D/g, "").slice(-10);
-                let pDigits = String(currentStudent.parent_mobile || "").replace(/\D/g, "");
-                if (pDigits.length === 12 && pDigits.startsWith("91")) pDigits = pDigits.slice(2);
-                if (pDigits.length === 11 && pDigits.startsWith("0")) pDigits = pDigits.slice(1);
-                const validParent = /^[6-9]\d{9}$/.test(pDigits) && pDigits !== sMob;
+                const cleanEnrId = String(currentStudent.enrollment_id || "").trim().toUpperCase();
+                const normMob = (val) => {
+                    let d = String(val || "").replace(/\D/g, "");
+                    if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+                    if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+                    return /^[6-9]\d{9}$/.test(d) ? d : "";
+                };
+                let cleanParentMob = normMob(currentStudent.parent_mobile);
+                if (!cleanParentMob || cleanParentMob === sMob) {
+                    try {
+                        const savedParent = cleanEnrId ? JSON.parse(localStorage.getItem(`oav_parent_contact_${cleanEnrId}`) || "null") : null;
+                        const localCur = JSON.parse(localStorage.getItem("oav_current_student") || "null");
+                        const fromCur = localCur && String(localCur.enrollment_id || "").trim().toUpperCase() === cleanEnrId ? localCur.parent_mobile : "";
+                        const fallbackMob = normMob(savedParent && savedParent.parent_mobile) || normMob(fromCur);
+                        if (fallbackMob && fallbackMob !== sMob) {
+                            cleanParentMob = fallbackMob;
+                            currentStudent.parent_mobile = fallbackMob;
+                        }
+                    } catch (_) {}
+                }
+                const validParent = Boolean(cleanParentMob && cleanParentMob !== sMob);
                 if (!validParent) {
                     if (!document.getElementById("studyParentGateLock")) {
                         const safeGrade = String(currentStudent.student_class || currentGrade || "")

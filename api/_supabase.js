@@ -45,6 +45,9 @@ async function sbWriteSchemaSafe(endpoint, method, payload) {
     const colMatch = msg.match(/Could not find the '([^']+)' column/);
     if (colMatch && colMatch[1] && Object.prototype.hasOwnProperty.call(cleanPayload, colMatch[1])) {
       delete cleanPayload[colMatch[1]];
+      if (Object.keys(cleanPayload).length === 0) {
+        return { ok: true, data: null, schemaWarning: true };
+      }
       continue;
     }
     break;

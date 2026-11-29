@@ -289,10 +289,27 @@
         }
 
         const cleanSMob = String(student.mobile || "").replace(/\D/g, "").slice(-10);
-        let pDigits = String(student.parent_mobile || "").replace(/\D/g, "");
-        if (pDigits.length === 12 && pDigits.startsWith("91")) pDigits = pDigits.slice(2);
-        if (pDigits.length === 11 && pDigits.startsWith("0")) pDigits = pDigits.slice(1);
-        if (!/^[6-9]\d{9}$/.test(pDigits) || pDigits === cleanSMob) {
+        const cleanEnrId = String(student.enrollment_id || "").trim().toUpperCase();
+        const normMob = (val) => {
+            let d = String(val || "").replace(/\D/g, "");
+            if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+            if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+            return /^[6-9]\d{9}$/.test(d) ? d : "";
+        };
+        let pDigits = normMob(student.parent_mobile);
+        if (!pDigits || pDigits === cleanSMob) {
+            try {
+                const savedParent = cleanEnrId ? JSON.parse(localStorage.getItem(`oav_parent_contact_${cleanEnrId}`) || "null") : null;
+                const localCur = JSON.parse(localStorage.getItem("oav_current_student") || "null");
+                const fromCur = localCur && String(localCur.enrollment_id || "").trim().toUpperCase() === cleanEnrId ? localCur.parent_mobile : "";
+                const fallbackMob = normMob(savedParent && savedParent.parent_mobile) || normMob(fromCur);
+                if (fallbackMob && fallbackMob !== cleanSMob) {
+                    pDigits = fallbackMob;
+                    student.parent_mobile = fallbackMob;
+                }
+            } catch (_) {}
+        }
+        if (!pDigits || pDigits === cleanSMob) {
             return { allowed: false, reason: "missing_parent_mobile", student };
         }
 
