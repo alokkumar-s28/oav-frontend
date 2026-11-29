@@ -45,47 +45,117 @@
       ]
     }
     </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="OAV3.CSS">
+    <link rel="stylesheet" href="OAV3.CSS?v=8.0">
     <style>
         body {
             background: #f1f5f9;
             color: #1e293b;
             min-height: 100vh;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         }
 
         .dashboard-header {
-            background: #091a38;
+            background: rgba(6, 15, 36, 0.96);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
             color: #ffffff;
-            padding: 16px 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(250, 204, 21, 0.18);
+            position: sticky;
+            top: 0;
+            z-index: 900;
         }
 
         .dashboard-nav {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 10px;
+        }
+
+        .dash-logo-img {
+            height: 48px;
+            width: auto;
+            filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.28));
+            border-radius: 8px;
+        }
+
+        .dash-logo-main {
+            color: #ffffff;
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.38rem;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            line-height: 1.1;
+        }
+
+        .dash-logo-sub {
+            color: #fde047;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+        }
+
+        .dash-nav-links {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        @media (max-width: 520px) {
+            .dash-logo-img { height: 38px; }
+            .dash-logo-main { font-size: 1.08rem; letter-spacing: 0.4px; }
+            .dash-logo-sub { font-size: 0.62rem; letter-spacing: 1.2px; }
+            .dash-nav-links { gap: 6px; }
+            .dash-nav-links a,
+            .dash-nav-links button { padding: 6px 10px !important; font-size: 0.78rem !important; }
         }
 
         .dash-container {
             max-width: 1140px;
-            margin: 32px auto;
+            margin: 28px auto;
             padding: 0 20px;
         }
 
         .profile-banner {
-            background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
-            border-radius: 18px;
-            padding: 32px;
+            position: relative;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 86% 20%, rgba(245, 158, 11, 0.18) 0%, transparent 45%),
+                linear-gradient(135deg, #071436 0%, #163375 55%, #1d4ed8 100%);
+            border-radius: 20px;
+            padding: 30px;
             color: #ffffff;
             display: flex;
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
             gap: 24px;
-            box-shadow: 0 10px 30px rgba(30, 58, 138, 0.25);
-            margin-bottom: 28px;
+            border: 1px solid rgba(250, 204, 21, 0.25);
+            box-shadow: 0 14px 34px rgba(15, 23, 42, 0.22);
+            margin-bottom: 26px;
+        }
+
+        .profile-banner-konark {
+            position: absolute;
+            right: -60px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 240px;
+            height: 240px;
+            opacity: 0.14;
+            pointer-events: none;
+            z-index: 0;
+            filter: drop-shadow(0 0 24px rgba(245, 158, 11, 0.4));
+        }
+
+        .profile-banner > *:not(.profile-banner-konark) {
+            position: relative;
+            z-index: 1;
         }
 
         .profile-info {
@@ -95,22 +165,35 @@
         }
 
         .profile-avatar {
-            width: 72px;
-            height: 72px;
+            width: 76px;
+            height: 76px;
             background: rgba(255, 255, 255, 0.15);
-            border: 2px solid rgba(255, 255, 255, 0.3);
+            border: 2.5px solid rgba(250, 204, 21, 0.65);
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
             font-size: 2rem;
             color: #ffffff;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+            flex-shrink: 0;
         }
 
         .profile-text h1 {
-            font-size: 1.8rem;
+            font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+            font-size: 1.75rem;
             color: #ffffff;
             margin-bottom: 6px;
+        }
+
+        .dash-roll-pill {
+            color: #fde047 !important;
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(250, 204, 21, 0.35);
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-family: monospace;
+            letter-spacing: 0.4px;
         }
 
         .profile-meta {
@@ -312,15 +395,17 @@
 
         .dash-card {
             background: #ffffff;
-            border-radius: 16px;
-            padding: 26px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+            border-radius: 18px;
+            padding: 24px;
+            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05);
             border: 1px solid #e2e8f0;
-            margin-bottom: 24px;
+            margin-bottom: 22px;
+            position: relative;
         }
 
         .dash-card h2 {
-            font-size: 1.3rem;
+            font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+            font-size: 1.24rem;
             color: #0f172a;
             margin-bottom: 18px;
             display: flex;
@@ -1085,25 +1170,20 @@
     <header class="dashboard-header">
         <div class="container dashboard-nav">
             <a href="index.html?home=1" class="logo"
-                style="text-decoration:none; display:flex; align-items:center; gap:10px;">
-                <img src="OAV LOGO.png?v=5.1" alt="OAV Mantra" height="64"
-                    style="height:64px; width:auto; filter:drop-shadow(0 2px 6px rgba(0,0,0,0.25)); border-radius:6px;">
+                style="text-decoration:none; display:flex; align-items:center; gap:10px; min-width:0;">
+                <img src="OAV LOGO.png?v=5.1" alt="OAV Mantra" class="dash-logo-img">
                 <div class="logo-text-container">
-                    <div class="logo-main-text"
-                        style="color:#ffffff; font-size:1.6rem; font-weight:800; letter-spacing:1px; line-height:1.1;">
-                        OAV MANTRA</div>
-                    <div class="logo-subtext"
-                        style="color:#93c5fd; font-size:0.8rem; font-weight:700; letter-spacing:2px;">STUDENT PORTAL
-                    </div>
+                    <div class="dash-logo-main">OAV MANTRA</div>
+                    <div class="dash-logo-sub">STUDENT PORTAL</div>
                 </div>
             </a>
 
-            <div style="display:flex; align-items:center; gap:14px;">
+            <div class="dash-nav-links">
                 <a href="index.html?home=1"
-                    style="color:#cbd5e1; font-weight:600; text-decoration:none; font-size:0.92rem;"><i
+                    style="color:#e2e8f0; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14); padding:7px 13px; border-radius:999px; font-weight:600; text-decoration:none; font-size:0.86rem; display:inline-flex; align-items:center; gap:6px;"><i
                         class="fas fa-home"></i> Home</a>
                 <button id="logoutBtn"
-                    style="background:rgba(239, 68, 68, 0.15); color:#fca5a5; border:1px solid rgba(239, 68, 68, 0.3); padding:8px 16px; border-radius:8px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                    style="background:rgba(239, 68, 68, 0.16); color:#fca5a5; border:1px solid rgba(239, 68, 68, 0.35); padding:7px 14px; border-radius:999px; font-weight:700; cursor:pointer; font-size:0.86rem; display:inline-flex; align-items:center; gap:6px;">
                     <i class="fas fa-sign-out-alt"></i> Log Out
                 </button>
             </div>
@@ -1113,6 +1193,7 @@
     <main class="dash-container">
         <!-- Student Profile Banner -->
         <section class="profile-banner">
+            <img src="konark_chakra_clean.png" alt="" class="profile-banner-konark" aria-hidden="true">
             <div class="profile-info">
                 <div class="profile-avatar" id="profileAvatar"><i class="fas fa-user-graduate"></i></div>
                 <div class="profile-text">
@@ -1120,7 +1201,7 @@
                     <div class="profile-meta">
                         <span><i class="fas fa-id-card"></i> ID: <strong id="studentIdDisplay">---</strong></span>
                         <span><i class="fas fa-hashtag"></i> Roll: <strong id="studentRollDisplay"
-                                style="color:#2563eb;">---</strong></span>
+                                class="dash-roll-pill">---</strong></span>
                         <span><i class="fas fa-graduation-cap"></i> <span id="studentClassDisplay">---</span></span>
                         <span><i class="fas fa-map-marker-alt"></i> <span id="studentDistrictDisplay">---</span></span>
                     </div>

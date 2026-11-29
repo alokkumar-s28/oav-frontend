@@ -143,8 +143,11 @@
     <meta name="twitter:title" content="OAV Mantra">
     <meta name="twitter:description" content="Odisha's leading online learning portal for OAV & CBSE students (Classes 6-10).">
     <meta name="twitter:image" content="https://oavmantra.vercel.app/favicon-512x512.png?v=5.1">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Oriya:wght@700;800&family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="OAV3.CSS?v=7.3">
+    <link rel="stylesheet" href="OAV3.CSS?v=8.0">
 </head>
 <body>
     <!-- Toast Notification Container -->
@@ -154,7 +157,7 @@
     <header>
         <div class="container header-container">
             <a href="index.html" class="logo">
-                <img src="OAV LOGO.png?v=5.1" alt="OAV Mantra Logo" height="52">
+                <img src="OAV LOGO.png?v=5.1" alt="OAV Mantra Logo" height="50">
                 <div class="logo-text-container">
                     <div class="logo-main-text">OAV MANTRA</div>
                     <div class="logo-subtext">ACADEMIC CLASSES</div>
@@ -179,33 +182,81 @@
     </header>
 
     <!-- Announcements Ticker Bar -->
-    <div id="announcementBanner" style="background: linear-gradient(90deg, #1e3a8a, #2563eb); color: #ffffff; padding: 10px 0; font-size: 0.92rem; border-bottom: 1px solid rgba(255,255,255,0.15);">
-        <div class="container" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-                <span style="background: #e11d48; color: #fff; font-size: 0.75rem; font-weight: 800; padding: 2px 8px; border-radius: 4px; text-transform: uppercase;">Notice</span>
+    <div id="announcementBanner" class="live-announcement-bar">
+        <div class="container live-announcement-inner">
+            <div class="live-announcement-left">
+                <span class="live-notice-badge"><span class="live-notice-dot"></span> Live Notice</span>
                 <span id="announcementText"><i class="fas fa-bell"></i> Loading latest notices & live class schedule...</span>
             </div>
-            <a href="login.html" style="color: #93c5fd; font-weight: 700; text-decoration: underline; font-size: 0.85rem;">Access Study Room &rarr;</a>
+            <a href="login.html" class="live-announcement-cta">Student Portal <i class="fas fa-arrow-right"></i></a>
         </div>
     </div>
 
     <!-- Hero Section -->
     <section class="hero" id="home">
-        <div class="container hero-content">
-            <div class="badge-pill">
-                <i class="fas fa-graduation-cap" style="color: #facc15;"></i> Special Classes for OAV & CBSE Students (Classes VI - X)
+        <div class="hero-konark-bg" aria-hidden="true">
+            <img src="konark_chakra_clean.png" alt="">
+        </div>
+        <div class="container hero-grid">
+            <div class="hero-content">
+                <div class="hero-top-pills">
+                    <div class="badge-pill">
+                        <i class="fas fa-graduation-cap" style="color: #facc15;"></i> OAV &amp; CBSE · Classes VI – X
+                    </div>
+                    <div class="hero-blessing" id="jayjagannath"><span class="blessing-dot"></span> JAY JAGANNATH</div>
+                </div>
+                <h1 class="hero-main-title">OAV Mantra — <span>Smart Online Classes</span> &amp; Study Notes</h1>
+                <p>Structured chapter video lectures, PDF study notes, mastery quizzes, and automated parent attendance alerts tailored for Odisha Adarsha Vidyalaya &amp; CBSE scholars (Classes VI to X).</p>
+                <div class="hero-actions">
+                    <button class="cta-button" id="getStartedBtn">
+                        <i class="fas fa-user-plus"></i> Enroll Now (₹500)
+                    </button>
+                    <a href="#classes" class="cta-secondary">
+                        <i class="fas fa-compass"></i> Explore Classes
+                    </a>
+                </div>
+                <div class="hero-grade-strip">
+                    <span class="hero-grade-label">Quick Access:</span>
+                    <a href="#classes" class="hero-grade-pill">Class VI</a>
+                    <a href="#classes" class="hero-grade-pill">Class VII</a>
+                    <a href="#classes" class="hero-grade-pill">Class VIII</a>
+                    <a href="#classes" class="hero-grade-pill">Class IX</a>
+                    <a href="#classes" class="hero-grade-pill">Class X</a>
+                </div>
             </div>
-            <div class="hero-blessing" id="jayjagannath">JAY JAGANNATH💗</div>
-            <h1 class="hero-main-title">OAV Mantra — Online Classes & Study Notes for OAV & CBSE</h1>
-            <h2 class="hero-subtitle">Transform Your Academic Future with <span>OAV Mantra</span></h2>
-            <p>Comprehensive subject video lectures, chapter-wise PDF notes, interactive quizzes, and live classes aligned with CBSE & Odisha Adarsha Vidyalaya curriculum for Classes VI to X.</p>
-            <div class="hero-actions">
-                <button class="cta-button" id="getStartedBtn">
-                    <i class="fas fa-user-plus"></i> Enroll Now (₹500)
-                </button>
-                <a href="#classes" class="cta-secondary">
-                    <i class="fas fa-compass"></i> Explore Classes & Curriculum
-                </a>
+
+            <div class="hero-showcase-card" aria-label="Inside OAV Mantra Learning Portal">
+                <div class="showcase-top">
+                    <span class="showcase-tag"><i class="fas fa-circle-check"></i> 2026–27 Session Open</span>
+                    <span class="showcase-fee">₹500 One-Time</span>
+                </div>
+                <div class="showcase-features-list">
+                    <div class="showcase-feat-item">
+                        <div class="showcase-feat-icon" style="background:rgba(59,130,246,0.18); color:#60a5fa;"><i class="fas fa-play-circle"></i></div>
+                        <div>
+                            <strong>HD Chapter Video Classes</strong>
+                            <span>YouTube-style cinema player &amp; playlists</span>
+                        </div>
+                    </div>
+                    <div class="showcase-feat-item">
+                        <div class="showcase-feat-icon" style="background:rgba(16,185,129,0.18); color:#34d399;"><i class="fas fa-file-pdf"></i></div>
+                        <div>
+                            <strong>Revision Notes &amp; Mastery Quizzes</strong>
+                            <span>Chapter PDF notes + instant quiz scoring</span>
+                        </div>
+                    </div>
+                    <div class="showcase-feat-item">
+                        <div class="showcase-feat-icon" style="background:rgba(245,158,11,0.18); color:#fbbf24;"><i class="fas fa-user-shield"></i></div>
+                        <div>
+                            <strong>Digital ID Card &amp; Parent Alerts</strong>
+                            <span>Automated SMS/WhatsApp class updates</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="showcase-footer-note">
+                    <span><i class="fas fa-shield-halved" style="color:#38bdf8;"></i> Already enrolled?</span>
+                    <a href="login.html" style="color:#fde047; font-weight:800;">Student Login &rarr;</a>
+                </div>
             </div>
         </div>
     </section>
@@ -242,7 +293,7 @@
 
             <div class="class-explorer-grid">
                 <!-- Class VI -->
-                <div class="class-card-preview">
+                <div class="class-card-preview card-c6">
                     <div>
                         <span class="class-badge badge-c6">Class VI</span>
                         <h3>Foundation Building</h3>
@@ -252,7 +303,7 @@
                 </div>
 
                 <!-- Class VII -->
-                <div class="class-card-preview">
+                <div class="class-card-preview card-c7">
                     <div>
                         <span class="class-badge badge-c7">Class VII</span>
                         <h3>Concept Development</h3>
@@ -262,7 +313,7 @@
                 </div>
 
                 <!-- Class VIII -->
-                <div class="class-card-preview">
+                <div class="class-card-preview card-c8">
                     <div>
                         <span class="class-badge badge-c8">Class VIII</span>
                         <h3>Skill Enhancement</h3>
@@ -272,7 +323,7 @@
                 </div>
 
                 <!-- Class IX -->
-                <div class="class-card-preview">
+                <div class="class-card-preview card-c9">
                     <div>
                         <span class="class-badge badge-c9">Class IX</span>
                         <h3>Board Foundation</h3>
@@ -282,7 +333,7 @@
                 </div>
 
                 <!-- Class X -->
-                <div class="class-card-preview">
+                <div class="class-card-preview card-c10">
                     <div>
                         <span class="class-badge badge-c10">Class X</span>
                         <h3>Final Board Excellence</h3>
@@ -379,8 +430,8 @@
                 <!-- Odia Language -->
                 <div class="course-card">
                     <div class="course-image" style="background: linear-gradient(135deg, #fef2f2, #fee2e2);">
-                        <div class="subject-icon" style="color: #dc2626;">
-                            <i class="fas fa-pen-nib"></i>
+                        <div class="subject-icon" style="color: #dc2626; display: flex; align-items: center; justify-content: center;">
+                            <span style="font-family:'Noto Sans Oriya', 'Kalinga', 'Nirmala UI', 'Segoe UI', sans-serif; font-weight:800; font-size:2.35rem; line-height:1; display:inline-block;">ଅ</span>
                         </div>
                     </div>
                     <div class="course-content">
@@ -679,6 +730,11 @@
                 <h2>Student Enrollment</h2>
                 <p>Register to unlock video lessons, notes, and live classes</p>
             </div>
+            <div class="modal-stepper" aria-hidden="true">
+                <span class="modal-step active"><i class="fas fa-1"></i> Student Details</span>
+                <span class="modal-step-divider"></span>
+                <span class="modal-step"><i class="fas fa-2"></i> ₹500 Fee Payment</span>
+            </div>
             
             <form id="enrollmentForm">
                 <div class="form-group">
@@ -821,6 +877,11 @@
             <div class="form-header">
                 <h2>Complete Fee Payment</h2>
                 <p>One-time registration fee for academic class access</p>
+            </div>
+            <div class="modal-stepper" aria-hidden="true">
+                <span class="modal-step done"><i class="fas fa-check"></i> Details Saved</span>
+                <span class="modal-step-divider"></span>
+                <span class="modal-step active"><i class="fas fa-2"></i> ₹500 Fee Payment</span>
             </div>
             
             <div class="payment-amount-box">
