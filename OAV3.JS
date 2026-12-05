@@ -559,35 +559,17 @@ async function initPlatformStats() {
     const statLessons = document.getElementById('statLessons');
 
     try {
-        const [sRes, lRes] = await Promise.all([
-            fetch('https://bnlymzocydhmpuzmiwlz.supabase.co/rest/v1/students?select=id,city,status', {
-                headers: {
-                    'apikey': 'sb_publishable_K9N6nBr03U4ZgtX1cFdERQ_1uppv6uO',
-                    'Authorization': 'Bearer sb_publishable_K9N6nBr03U4ZgtX1cFdERQ_1uppv6uO'
-                }
-            }).catch(() => null),
-            fetch('https://bnlymzocydhmpuzmiwlz.supabase.co/rest/v1/lessons?select=id', {
-                headers: {
-                    'apikey': 'sb_publishable_K9N6nBr03U4ZgtX1cFdERQ_1uppv6uO',
-                    'Authorization': 'Bearer sb_publishable_K9N6nBr03U4ZgtX1cFdERQ_1uppv6uO'
-                }
-            }).catch(() => null)
-        ]);
-
-        if (sRes && sRes.ok) {
-            const students = await sRes.json();
-            if (Array.isArray(students)) {
-                window._liveStudentCount = students.length;
-                window._liveDistricts = new Set(students.map(s => s.city).filter(Boolean));
+        const res = await fetch(`${API_BASE}/api/stats`).catch(() => null);
+        if (res && res.ok) {
+            const stats = await res.json().catch(() => null);
+            if (stats && typeof stats.totalStudents === 'number') {
+                window._liveStudentCount = stats.totalStudents;
+                window._liveDistricts = new Set(Array.isArray(stats.districts) ? stats.districts : []);
                 if (statEnrolled) animateCounter(statEnrolled, window._liveStudentCount, 1200);
-                if (statDistricts) animateCounter(statDistricts, Math.max(window._liveDistricts.size, 1), 1000);
-            }
-        }
-
-        if (lRes && lRes.ok) {
-            const lessons = await lRes.json();
-            if (Array.isArray(lessons) && statLessons) {
-                animateCounter(statLessons, Math.max(lessons.length, 1), 1000, '+');
+                if (statDistricts) animateCounter(statDistricts, Math.max(Number(stats.districtCount) || window._liveDistricts.size, 1), 1000);
+                if (statLessons && typeof stats.totalLessons === 'number') {
+                    animateCounter(statLessons, Math.max(stats.totalLessons, 1), 1000, '+');
+                }
             }
         }
     } catch (err) {
@@ -669,7 +651,7 @@ function showToast(message, type = 'info') {
     if (!toastContainer) return;
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
-    
+
     const iconMap = {
         success: 'fa-check-circle',
         error: 'fa-exclamation-circle',
@@ -713,8 +695,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const file = this.files[0];
             if (!file) return;
 
-            if (!file.type.startsWith('image/')) {
-                showToast('Please upload an image file (JPG, PNG, JPEG).', 'warning');
+            if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type.toLowerCase())) {
+                showToast('Please upload a valid JPG, PNG, or WebP screenshot.', 'warning');
                 this.value = '';
                 return;
             }
@@ -727,8 +709,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Compress and preview the screenshot
             const reader = new FileReader();
+            reader.onerror = function () {
+                showToast('Could not read the selected image file. Please try another screenshot.', 'error');
+                screenshotInput.value = '';
+            };
             reader.onload = function (e) {
                 const img = new Image();
+                img.onerror = function () {
+                    showToast('The selected file is corrupted or not a valid image.', 'error');
+                    screenshotInput.value = '';
+                };
                 img.onload = function () {
                     const canvas = document.createElement('canvas');
                     const maxWidth = 1200;
@@ -955,7 +945,7 @@ if (closePaymentBtn) {
     }
 });
 
-// Reset Enrollment Form State
+// Reset Enrollment & Payment Modal State
 function resetEnrollmentForm() {
     if (enrollmentForm) {
         enrollmentForm.reset();
@@ -964,6 +954,22 @@ function resetEnrollmentForm() {
     const successMsg = document.getElementById('successMessage');
     if (successMsg) successMsg.style.display = 'none';
 
+    if (paymentForm) {
+        paymentForm.reset();
+        paymentForm.style.display = 'block';
+        const pDateField = document.getElementById('paymentDate');
+        if (pDateField) pDateField.valueAsDate = new Date();
+    }
+    if (paymentSuccessMessage) paymentSuccessMessage.style.display = 'none';
+    paymentScreenshotData = null;
+    const sInput = document.getElementById('paymentScreenshot');
+    const sPrev = document.getElementById('screenshotPreview');
+    const sArea = document.getElementById('screenshotUploadArea');
+    if (sInput) sInput.value = '';
+    if (sPrev) sPrev.style.display = 'none';
+    if (sArea) sArea.style.display = '';
+
+    if (citySelect) citySelect.required = true;
     if (schoolGroup) schoolGroup.style.display = 'none';
     if (schoolSelect) {
         schoolSelect.innerHTML = '<option value="">Select School</option>';
@@ -1042,6 +1048,7 @@ function updateSchoolOptions() {
         if (cbseDistrictGroup) cbseDistrictGroup.style.display = 'none';
         if (cbseSchoolGroup) cbseSchoolGroup.style.display = 'none';
         if (oavDistrictGroup) oavDistrictGroup.style.display = 'block';
+        if (citySelect) citySelect.required = true;
 
         const selectedCity = citySelect ? citySelect.value : '';
         if (schoolSelect) schoolSelect.innerHTML = '<option value="">Select School</option>';
@@ -1240,7 +1247,7 @@ if (enrollmentForm) {
                 school: payload.school,
                 status: 'pending_payment'
             }));
-        } catch (e) {}
+        } catch (e) { }
 
         // Send real-time enrollment notification to admin email
         if (typeof NotificationService !== 'undefined' && NotificationService.sendEnrollmentNotification) {
@@ -1319,9 +1326,15 @@ function renderPaymentQrCode() {
 document.querySelectorAll('.copy-btn').forEach(btn => {
     btn.addEventListener('click', function () {
         const text = this.getAttribute('data-text');
-        navigator.clipboard.writeText(text).then(() => {
-            showToast('UPI ID copied to clipboard!', 'success');
-        });
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('UPI ID copied to clipboard!', 'success');
+            }).catch(() => {
+                showToast('Could not copy automatically. UPI ID: ' + text, 'info');
+            });
+        } else {
+            showToast('UPI ID: ' + text, 'info');
+        }
     });
 });
 
@@ -1376,6 +1389,7 @@ if (paymentForm) {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     enrollmentId: currentEnrollmentId,
+                    studentName: currentStudentName,
                     transactionId: tx || '',
                     paymentScreenshot: paymentScreenshotData || '',
                     paymentDate: pDate,
@@ -1422,7 +1436,7 @@ if (paymentForm) {
                 st.status = 'payment_review';
                 localStorage.setItem('oav_current_student', JSON.stringify(st));
             }
-        } catch (e) {}
+        } catch (e) { }
 
         // Send real-time payment claim notification to admin email
         if (typeof NotificationService !== 'undefined' && NotificationService.sendPaymentNotification) {
@@ -1474,47 +1488,23 @@ if (paymentForm) {
 
 
 
-function resetEnrollmentForm() {
-    if (enrollmentForm) {
-        enrollmentForm.reset();
-        enrollmentForm.style.display = 'block';
-    }
-    if (successMessage) successMessage.style.display = 'none';
-    if (schoolGroup) schoolGroup.style.display = 'none';
-    if (schoolSelect) schoolSelect.innerHTML = '<option value="">Select School</option>';
-}
-
-
 // Initialize Platform Stats on Page Load
 document.addEventListener("DOMContentLoaded", initPlatformStats);
 
-// Auto-Launch Dashboard for Authenticated Students on site visit
+// Auto-Launch Dashboard for Authenticated Students on site visit (Server-Verified Only)
 (async function checkStudentAutoLaunch() {
     try {
         const q = window.location.search;
         if (q.includes('home=') || q.includes('stay=') || q.includes('noredirect=') || q.includes('preview=')) {
             return;
         }
-
-        // 1. Instant check from LocalStorage
-        const saved = localStorage.getItem('oav_current_student') || localStorage.getItem('oav_student_session');
-        if (saved) {
-            const st = JSON.parse(saved);
-            if (st && (st.status === 'active' || st.status === 'verified')) {
-                window.location.replace('dashboard.html');
-                return;
-            }
-        }
-
-        // 2. Server session verification fallback
-        const apiBase = (window.location.protocol === 'file:' || window.location.hostname === 'localhost') ? 'http://localhost:3000' : '';
-        const res = await fetch(`${apiBase}/api/student/me`, { credentials: 'include' });
+        const res = await fetch(`${API_BASE}/api/student/me`, { credentials: 'include' });
         if (res.ok) {
-            const data = await res.json();
-            if (data.authenticated && data.student && (data.student.status === 'active' || data.student.status === 'verified')) {
-                localStorage.setItem('oav_current_student', JSON.stringify(data.student));
+            const data = await res.json().catch(() => null);
+            if (data && data.authenticated && data.student && (data.student.status === 'active' || data.student.status === 'verified')) {
+                try { localStorage.setItem('oav_current_student', JSON.stringify(data.student)); } catch (_) { }
                 window.location.replace('dashboard.html');
             }
         }
-    } catch (e) {}
+    } catch (e) { }
 })();

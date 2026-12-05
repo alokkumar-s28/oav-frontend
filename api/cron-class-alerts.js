@@ -1,38 +1,42 @@
-const crypto = require("node:crypto");
-const { runIncompleteClassCheck } = require("./_messenger");
+"use strict";
 
-function safeCompare(a, b) {
-  const b1 = Buffer.from(String(a || ""), "utf8");
-  const b2 = Buffer.from(String(b || ""), "utf8");
-  const len = Math.max(b1.length, b2.length, 1);
-  const p1 = Buffer.alloc(len);
-  const p2 = Buffer.alloc(len);
-  b1.copy(p1);
-  b2.copy(p2);
-  return crypto.timingSafeEqual(p1, p2) && b1.length === b2.length;
-}
+const { runIncompleteClassCheck } = require("./_messenger");
+const { applySecurityHeaders, enforceRateLimit, isAdminRequest, safeCompare } = require("./_security");
 
 module.exports = async function handler(req, res) {
+  applySecurityHeaders(req, res);
+  if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method !== "GET" && req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed." });
+  }
+  if (!enforceRateLimit(req, res, "cron_alerts", 10)) return;
+
+  const cronSecret = String(process.env.CRON_SECRET || "").trim();
   const auth = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
-  const cronSecret = process.env.CRON_SECRET || "";
-  const adminToken = process.env.ADMIN_TOKEN || "";
+  const adminAuthorized = isAdminRequest(req);
+  const cronAuthorized = Boolean(cronSecret && auth && safeCompare(auth, cronSecret));
 
-  const isCronHeader = Boolean(req.headers["x-vercel-cron"]);
-  const authorizedByCronSecret = cronSecret ? safeCompare(auth, cronSecret) : (isCronHeader || process.env.VERCEL !== "1");
-  const authorizedByAdmin = Boolean(adminToken && safeCompare(auth, adminToken));
-
-  if (!authorizedByCronSecret && !authorizedByAdmin) {
+  // Vercel Scheduled Crons send Authorization: Bearer <CRON_SECRET> automatically when CRON_SECRET is set.
+  // Never trust unauthenticated x-vercel-cron headers because any client can forge request headers.
+  if (!adminAuthorized && !cronAuthorized) {
+    if (!cronSecret) {
+      return res.status(503).json({
+        error: "CRON_SECRET is not configured on the server and no valid admin session was provided."
+      });
+    }
     return res.status(401).json({ error: "Unauthorized cron trigger." });
   }
 
   try {
-    const url = new URL(req.url, "https://oavmantra.vercel.app");
-    const dryRun = url.searchParams.get("dryRun") === "1";
-    const minAgeHours = url.searchParams.has("minAgeHours") ? Number(url.searchParams.get("minAgeHours")) : 24;
+    const urlObj = new URL(req.url, "http://localhost");
+    const dryRun = urlObj.searchParams.get("dryRun") === "1";
+    const minAgeHours = urlObj.searchParams.has("minAgeHours")
+      ? Math.max(0, Math.min(720, Number(urlObj.searchParams.get("minAgeHours")) || 24))
+      : 24;
+
     const summary = await runIncompleteClassCheck({ dryRun, minAgeHours });
     return res.status(200).json({ success: true, ...summary });
   } catch (err) {
-    console.error("[Cron Class Alerts Error]:", err);
     return res.status(500).json({ error: err.message || "Cron execution failed." });
   }
 };

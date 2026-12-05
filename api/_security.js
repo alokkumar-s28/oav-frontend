@@ -1,0 +1,402 @@
+"use strict";
+
+const crypto = require("crypto");
+
+const ADMIN_COOKIE_NAME = "oav_admin_session";
+const STUDENT_COOKIE_NAME = "oav_student_session";
+const ADMIN_SESSION_TTL_SEC = 12 * 60 * 60; // 12 hours
+const STUDENT_SESSION_TTL_SEC = 7 * 24 * 60 * 60; // 7 days
+
+// Best-effort sliding window limiter for warm serverless instances
+const rateBuckets = new Map();
+const MAX_RATE_BUCKETS = 2000;
+
+function allowRateLimit(req, bucketName, maxPerMinute = 30) {
+  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  const ip = fwd || req.socket?.remoteAddress || "unknown";
+  const key = `${bucketName}:${ip}`;
+  const now = Date.now();
+  const windowMs = 60_000;
+
+  if (rateBuckets.size > MAX_RATE_BUCKETS) {
+    for (const [k, stamps] of rateBuckets.entries()) {
+      const fresh = stamps.filter(t => now - t < windowMs);
+      if (fresh.length === 0) rateBuckets.delete(k);
+      else rateBuckets.set(k, fresh);
+    }
+  }
+
+  const recent = (rateBuckets.get(key) || []).filter(t => now - t < windowMs);
+  recent.push(now);
+  rateBuckets.set(key, recent);
+  return recent.length <= maxPerMinute;
+}
+
+function enforceRateLimit(req, res, bucketName, maxPerMinute = 30) {
+  if (allowRateLimit(req, bucketName, maxPerMinute)) return true;
+  res.setHeader("Retry-After", "60");
+  res.status(429).json({ error: "Too many requests. Please wait a minute and try again." });
+  return false;
+}
+
+function getAllowedOrigins() {
+  const base = ["https://oavmantra.vercel.app"];
+  const extra = String(process.env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map(s => s.trim())
+    .filter(Boolean);
+  for (const item of extra) {
+    if (!base.includes(item)) base.push(item);
+  }
+  if (process.env.VERCEL_ENV !== "production") {
+    base.push("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5500", "http://127.0.0.1:5500");
+  }
+  return base;
+}
+
+function applySecurityHeaders(req, res) {
+  const origin = req.headers.origin || "";
+  const allowed = getAllowedOrigins();
+  res.setHeader("Vary", "Origin");
+  if (origin && allowed.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+  }
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+}
+
+function safeCompare(a, b) {
+  const sa = String(a ?? "");
+  const sb = String(b ?? "");
+  const ha = crypto.createHash("sha256").update(sa).digest();
+  const hb = crypto.createHash("sha256").update(sb).digest();
+  return crypto.timingSafeEqual(ha, hb) && sa.length === sb.length;
+}
+
+function getAdminToken() {
+  return String(process.env.ADMIN_TOKEN || "").trim();
+}
+
+function getSessionSecret(kind = "student") {
+  if (kind === "admin") {
+    return getAdminToken();
+  }
+  const explicit = String(process.env.STUDENT_SESSION_SECRET || process.env.SESSION_SECRET || "").trim();
+  if (explicit) return explicit;
+  // Derive an isolated domain-separated signing key from server-side secrets only
+  const material = String(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ADMIN_TOKEN || "").trim();
+  if (!material) return "";
+  return crypto.createHmac("sha256", "oav_student_session_kdf_v1").update(material).digest("hex");
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie || "";
+  const out = {};
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx > 0) {
+      const key = part.slice(0, idx).trim();
+      const val = part.slice(idx + 1).trim();
+      if (key) {
+        try {
+          out[key] = decodeURIComponent(val);
+        } catch {
+          out[key] = val;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function isHttpsRequest(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || "").toLowerCase();
+  const host = String(req.headers.host || "");
+  return proto === "https" || (!host.startsWith("localhost") && !host.startsWith("127.0.0.1"));
+}
+
+function buildCookieString(name, value, maxAgeSec, req) {
+  const parts = [
+    `${name}=${encodeURIComponent(value)}`,
+    "HttpOnly",
+    "SameSite=Lax",
+    "Path=/",
+    `Max-Age=${maxAgeSec}`
+  ];
+  if (isHttpsRequest(req)) parts.push("Secure");
+  return parts.join("; ");
+}
+
+function signAdminSession(exp) {
+  const secret = getSessionSecret("admin");
+  if (!secret) return "";
+  return crypto.createHmac("sha256", secret).update(`admin:${exp}`).digest("hex");
+}
+
+function makeAdminCookie(req, expSec) {
+  const exp = String(expSec || (Math.floor(Date.now() / 1000) + ADMIN_SESSION_TTL_SEC));
+  const sig = signAdminSession(exp);
+  if (!sig) return "";
+  return buildCookieString(ADMIN_COOKIE_NAME, `${exp}.${sig}`, ADMIN_SESSION_TTL_SEC, req);
+}
+
+function clearAdminCookie(req) {
+  return buildCookieString(ADMIN_COOKIE_NAME, "", 0, req);
+}
+
+function isAdminRequest(req) {
+  const adminToken = getAdminToken();
+  if (!adminToken) return false;
+
+  const auth = req.headers.authorization || "";
+  const suppliedBearer = auth.replace(/^Bearer\s+/i, "").trim();
+  if (suppliedBearer && safeCompare(suppliedBearer, adminToken)) return true;
+
+  const cookies = parseCookies(req);
+  const rawCookie = cookies[ADMIN_COOKIE_NAME];
+  if (!rawCookie || !rawCookie.includes(".")) return false;
+  const [expStr, sig] = rawCookie.split(".");
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;
+  const expected = signAdminSession(expStr);
+  return Boolean(expected && sig && safeCompare(sig, expected));
+}
+
+function signStudentPayload(exp, enrollmentId, nonce) {
+  const secret = getSessionSecret("student");
+  if (!secret) return "";
+  return crypto.createHmac("sha256", secret).update(`student:${exp}:${enrollmentId}:${nonce}`).digest("hex");
+}
+
+function makeStudentCookie(req, enrollmentId, expSec) {
+  const cleanId = normalizeEnrollmentId(enrollmentId);
+  if (!cleanId) return "";
+  const exp = String(expSec || (Math.floor(Date.now() / 1000) + STUDENT_SESSION_TTL_SEC));
+  const nonce = crypto.randomBytes(8).toString("hex");
+  const sig = signStudentPayload(exp, cleanId, nonce);
+  if (!sig) return "";
+  return buildCookieString(STUDENT_COOKIE_NAME, `${exp}.${cleanId}.${nonce}.${sig}`, STUDENT_SESSION_TTL_SEC, req);
+}
+
+function clearStudentCookie(req) {
+  return buildCookieString(STUDENT_COOKIE_NAME, "", 0, req);
+}
+
+function readStudentSessionToken(req) {
+  if (!getSessionSecret("student")) return null;
+  const cookies = parseCookies(req);
+  const raw = cookies[STUDENT_COOKIE_NAME];
+  if (!raw) return null;
+  const parts = raw.split(".");
+  if (parts.length !== 4) return null;
+  const [expStr, enrollmentId, nonce, sig] = parts;
+  const exp = Number(expStr);
+  const cleanId = normalizeEnrollmentId(enrollmentId);
+  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000) || !cleanId || !nonce || !sig) {
+    return null;
+  }
+  const expected = signStudentPayload(expStr, cleanId, nonce);
+  if (!expected || !safeCompare(sig, expected)) return null;
+  return { enrollmentId: cleanId, exp };
+}
+
+function parseJsonBody(req) {
+  if (req.body === undefined || req.body === null || req.body === "") return {};
+  if (typeof req.body === "object") return req.body;
+  if (typeof req.body === "string") {
+    try {
+      const parsed = JSON.parse(req.body);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return null;
+    }
+  }
+  return {};
+}
+
+function clean(value, maxLen = 200) {
+  return String(value ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, maxLen);
+}
+
+function stripNewlines(value, maxLen = 200) {
+  return String(value ?? "").replace(/[\r\n\0]+/g, " ").trim().slice(0, maxLen);
+}
+
+function normalizeIndianMobile(raw) {
+  const digits = String(raw || "").replace(/\D/g, "").slice(-10);
+  return /^[6-9]\d{9}$/.test(digits) ? digits : "";
+}
+
+function normalizeGrade(raw) {
+  const s = String(raw || "").trim().toUpperCase().replace(/^CLASS\s*/i, "");
+  const map = { "6": "VI", "7": "VII", "8": "VIII", "9": "IX", "10": "X", "VI": "VI", "VII": "VII", "VIII": "VIII", "IX": "IX", "X": "X" };
+  return map[s] || "";
+}
+
+function normalizeEnrollmentId(raw) {
+  const val = String(raw || "").trim().toUpperCase();
+  return /^[A-Z0-9-]{3,50}$/.test(val) ? val : "";
+}
+
+function isPrivateHost(hostname) {
+  const h = String(hostname || "").toLowerCase();
+  if (!h) return true;
+  if (h === "localhost" || h === "::1" || h.endsWith(".local") || h.endsWith(".internal")) return true;
+  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
+  if (/^(fc|fd|fe80)/i.test(h)) return true;
+  return false;
+}
+
+function safeExternalHttpUrl(rawUrl, allowedHosts = null) {
+  const str = String(rawUrl || "").trim();
+  if (!str) return "";
+  try {
+    const parsed = new URL(str);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    if (isPrivateHost(parsed.hostname)) return "";
+    if (Array.isArray(allowedHosts) && allowedHosts.length > 0) {
+      const host = parsed.hostname.toLowerCase();
+      if (!allowedHosts.some(h => host === h || host.endsWith("." + h))) return "";
+    }
+    return parsed.href;
+  } catch {
+    return "";
+  }
+}
+
+function safeDriveAssetUrl(rawUrl) {
+  return safeExternalHttpUrl(rawUrl, ["drive.google.com", "googleusercontent.com", "docs.google.com"]);
+}
+
+function validateImagePayload(dataUrl, maxBytes = 5 * 1024 * 1024) {
+  const raw = String(dataUrl || "").trim();
+  const match = raw.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\r\n]+)$/i);
+  if (!match) {
+    return { valid: false, error: "Unsupported image format. Only JPEG, PNG, and WebP images are allowed." };
+  }
+  const declared = match[1].toLowerCase() === "jpg" ? "jpeg" : match[1].toLowerCase();
+  const cleanB64 = match[2].replace(/\s+/g, "");
+  let buf;
+  try {
+    buf = Buffer.from(cleanB64, "base64");
+  } catch {
+    return { valid: false, error: "Invalid base64 image payload." };
+  }
+  if (!buf || buf.length < 16) {
+    return { valid: false, error: "Uploaded image is empty or corrupted." };
+  }
+  if (buf.length > maxBytes) {
+    return { valid: false, error: "Image exceeds the 5 MB maximum upload size." };
+  }
+
+  const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  const isWebp = buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP";
+
+  if ((declared === "jpeg" && !isJpeg) || (declared === "png" && !isPng) || (declared === "webp" && !isWebp)) {
+    return { valid: false, error: "Image binary signature does not match the declared file type." };
+  }
+
+  return {
+    valid: true,
+    mimeType: `image/${declared}`,
+    ext: declared === "jpeg" ? "jpg" : declared,
+    base64: cleanB64,
+    dataUrl: `data:image/${declared};base64,${cleanB64}`,
+    bytes: buf.length
+  };
+}
+
+function getDriveConfigFromEnv() {
+  const rawWebhook = String(process.env.GOOGLE_DRIVE_WEBHOOK_URL || "").trim();
+  const webhookUrl = safeExternalHttpUrl(rawWebhook, ["script.google.com", "script.googleusercontent.com"]);
+  const secretKey = String(process.env.OAV_DRIVE_SECRET_KEY || "").trim();
+  return {
+    webhookUrl,
+    secretKey,
+    configured: Boolean(webhookUrl && secretKey)
+  };
+}
+
+async function uploadToConfiguredDrive(payload) {
+  const { webhookUrl, secretKey, configured } = getDriveConfigFromEnv();
+  if (!configured) {
+    return { attempted: false, ok: false, error: "Google Drive server integration is not configured." };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const driveRes = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ ...payload, secretKey }),
+      redirect: "follow",
+      signal: controller.signal
+    });
+    const text = await driveRes.text();
+    let parsed = {};
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return { attempted: true, ok: false, error: `Google Apps Script returned invalid JSON (HTTP ${driveRes.status}).` };
+    }
+    const fileUrl = safeDriveAssetUrl(parsed.fileUrl || parsed.webViewLink || parsed.url || "");
+    if (!driveRes.ok || parsed.success === false || !fileUrl) {
+      return {
+        attempted: true,
+        ok: false,
+        error: String(parsed.error || `Drive upload failed with status ${driveRes.status}`).slice(0, 200)
+      };
+    }
+    return {
+      attempted: true,
+      ok: true,
+      fileId: String(parsed.fileId || ""),
+      fileName: String(parsed.fileName || ""),
+      fileUrl,
+      webViewLink: fileUrl,
+      directUrl: safeDriveAssetUrl(parsed.directUrl || "") || (parsed.fileId ? `https://lh3.googleusercontent.com/d/${encodeURIComponent(parsed.fileId)}` : ""),
+      embedUrl: safeDriveAssetUrl(parsed.embedUrl || "")
+    };
+  } catch (err) {
+    return { attempted: true, ok: false, error: err.message || "Google Drive connection error." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+module.exports = {
+  ADMIN_COOKIE_NAME,
+  STUDENT_COOKIE_NAME,
+  ADMIN_SESSION_TTL_SEC,
+  STUDENT_SESSION_TTL_SEC,
+  applySecurityHeaders,
+  enforceRateLimit,
+  safeCompare,
+  getAdminToken,
+  getSessionSecret,
+  makeAdminCookie,
+  clearAdminCookie,
+  isAdminRequest,
+  makeStudentCookie,
+  clearStudentCookie,
+  readStudentSessionToken,
+  parseJsonBody,
+  clean,
+  stripNewlines,
+  normalizeIndianMobile,
+  normalizeGrade,
+  normalizeEnrollmentId,
+  safeExternalHttpUrl,
+  safeDriveAssetUrl,
+  validateImagePayload,
+  getDriveConfigFromEnv,
+  uploadToConfiguredDrive
+};

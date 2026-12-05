@@ -1,0 +1,18 @@
+# Dependencies & Vercel build output
+node_modules/
+.vercel/
+
+# Secrets & local env overrides
+.env
+.env.*
+!.env.example
+
+# Local SQLite/dumps/logs (never commit)
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.log
+postgres_data_dump.sql
+all_students_table.json
+google-service-account.json

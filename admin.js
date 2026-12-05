@@ -59,46 +59,9 @@ function formatDriveImageUrl(url) {
     return url;
 }
 
-const ENROLLMENT_ROLL_MAP = {
-    "OAV-615491-TO96": "01",
-    "OAV-699191-TSUP": "02",
-    "OAV-512545-LJ7A": "03",
-    "OAV-218090-U740": "04",
-    "OAV-374592-88KA": "05",
-    "OAV-104940-GD46": "06",
-    "OAV-243298-UH9P": "07",
-    "OAV-171129-PS3Q": "08",
-    "OAV-421505-OUVS": "09",
-    "OAV-727490-S3SJ": "10",
-    "OAV-783213-TZTQ": "11",
-    "OAV-726311-2C0R": "12",
-    "OAV-905222-6JKY": "13",
-    "OAV-056313-4OWX": "14",
-    "OAV-212980-GDFK": "15",
-    "OAV-420919-ZQPI": "16",
-    "OAV-234552-HH0C": "17",
-    "OAV-090507-K0AM": "18",
-    "OAV-934626-MYFU": "19",
-    "OAV-702404-ZD73": "20",
-    "OAV-820657-4HAP": "21",
-    "OAV-397651-KLLU": "22",
-    "OAV-404602-4JBQ": "23",
-    "OAV-434496-6TBM": "24",
-    "OAV-301029-DI5B": "25",
-    "OAV-559111-PN6D": "26",
-    "OAV-274684-R8T6": "27",
-    "OAV-835588-XHML": "28",
-    "OAV-416435-FFTX": "29",
-    "OAV-413472-U76T": "30",
-    "OAV-588563-GPKI": "31",
-    "OAV-223455-QT71": "32"
-};
-
 function getStudentRollNo(student) {
     if (!student) return "—";
     if (student.roll_no) return String(student.roll_no).padStart(2, "0");
-    const rawId = String(student.enrollment_id || "").trim().toUpperCase();
-    if (ENROLLMENT_ROLL_MAP[rawId]) return ENROLLMENT_ROLL_MAP[rawId];
     const numId = Number(student.id);
     if (numId && !isNaN(numId)) return String(numId <= 32 ? numId + 32 : numId).padStart(2, "0");
     return "—";
@@ -167,13 +130,11 @@ async function runManualAlertsCheck() {
         btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Running Check...`;
     }
     try {
-        const res = await adminFetch("/api/admin/alerts/run", {
+        const data = await adminFetch("/api/admin/alerts/run", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ minAgeHours })
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "Failed to run alert check.");
         const sent = Number(data.alertsSentCount || 0);
         const pending = Number(data.pendingCount || 0);
         const skipped = Number(data.skippedAlreadyAlerted || 0);
@@ -204,13 +165,11 @@ async function sendTestAlertForStudent(btn) {
     btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i>`;
 
     try {
-        const res = await adminFetch("/api/admin/alerts/test", {
+        const data = await adminFetch("/api/admin/alerts/test", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ enrollmentId, lessonId: Number(lessonId) || lessonId, lessonTitle, subject, alertType })
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "Failed to send test alert.");
         showAlertsActionStatus(
             `Alert sent for ${enrollmentId}: ${data.summary || data.deliveryStatus || "Dispatched"} (Student: ${data.studentMobile || "-"}, Parent: ${data.parentMobile || "-"})`,
             "success"
@@ -258,9 +217,7 @@ async function loadAlertsSection() {
     }
 
     try {
-        const res = await adminFetch(`/api/admin/alerts?hours=${encodeURIComponent(hours)}`);
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "Could not load attendance alerts.");
+        const data = await adminFetch(`/api/admin/alerts?hours=${encodeURIComponent(hours)}`);
 
         renderProviderPills(data.providerStatus, data.schemaReady);
 
@@ -304,8 +261,8 @@ async function loadAlertsSection() {
                             <td>${typeBadge}</td>
                             <td>
                                 ${canSend
-                                    ? `<span style="background:#eff6ff; color:#1d4ed8; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Ready to Notify</span>`
-                                    : `<span style="background:#fef3c7; color:#92400e; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Blocked (No Parent No.)</span>`}
+                            ? `<span style="background:#eff6ff; color:#1d4ed8; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Ready to Notify</span>`
+                            : `<span style="background:#fef3c7; color:#92400e; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Blocked (No Parent No.)</span>`}
                             </td>
                             <td style="text-align:right;">
                                 <button type="button"
@@ -367,25 +324,17 @@ async function loadAlertsSection() {
 }
 
 async function adminFetch(url, options = {}) {
-    let token = adminTokenInput ? adminTokenInput.value.trim() : '';
-    if (!token) {
-        token = (sessionStorage.getItem("oav_admin_token") || "").trim();
-        if (token && adminTokenInput) adminTokenInput.value = token;
-    }
-
     const headers = { ...(options.headers || {}) };
-    if (token && !headers.Authorization && !headers.authorization) {
-        headers.Authorization = `Bearer ${token}`;
-    }
-
     const res = await fetch(`${API_BASE}${url}`, {
         ...options,
         credentials: "include",
         headers
     });
 
-    let data;
-    try { data = await res.json(); } catch { data = {}; }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+        hideAdminDashboard();
+    }
     if (!res.ok) throw new Error(data.error || `Request failed with status ${res.status}`);
     return data;
 }
@@ -437,17 +386,17 @@ function hideLoginError() {
     if (errBox) errBox.style.display = "none";
 }
 
-// --- Load Admin Records (Strictly Server-Verified) ---
-async function loadAdminData(explicitToken, useExistingCookieSession = false) {
+// --- Load Admin Records (Strictly HttpOnly Cookie Session Verified) ---
+async function loadAdminData(explicitPassword, useExistingCookieSession = false) {
+    try { sessionStorage.removeItem("oav_admin_token"); } catch (_) { }
+
     const loginInput = document.getElementById("adminLoginPasswordInput");
     const contentVisible = document.getElementById("adminDashboardContent")?.style.display === "block";
-    let token = typeof explicitToken === "string" ? explicitToken.trim() : "";
-    if (!token && loginInput) token = loginInput.value.trim();
-    if (!token && adminTokenInput) token = adminTokenInput.value.trim();
-    if (!token) token = (sessionStorage.getItem("oav_admin_token") || "").trim();
+    let password = typeof explicitPassword === "string" ? explicitPassword.trim() : "";
+    if (!password && loginInput) password = loginInput.value.trim();
+    if (!password && adminTokenInput) password = adminTokenInput.value.trim();
 
-    if (!token && !useExistingCookieSession && !contentVisible) {
-        sessionStorage.removeItem("oav_admin_token");
+    if (!password && !useExistingCookieSession && !contentVisible) {
         hideAdminDashboard();
         showLoginError("❌ Access Denied: Please enter your administrator password.");
         if (loginInput) loginInput.focus();
@@ -461,32 +410,31 @@ async function loadAdminData(explicitToken, useExistingCookieSession = false) {
     }
 
     try {
-        const reqOpts = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
-
-        // Issue HttpOnly signed session cookie when available
-        if (token) {
-            await fetch(`${API_BASE}/api/admin/login`, {
+        if (password) {
+            const loginRes = await fetch(`${API_BASE}/api/admin/login`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
-                body: JSON.stringify({ password: token })
-            }).catch(() => null);
+                body: JSON.stringify({ password })
+            });
+            const loginData = await loginRes.json().catch(() => ({}));
+            if (!loginRes.ok || !loginData.authenticated) {
+                throw new Error(loginData.error || "Incorrect administrator password.");
+            }
+            if (loginInput) loginInput.value = "";
+            if (adminTokenInput) adminTokenInput.value = "";
         }
 
         const [overview, paymentsRes, studentsRes, lessonsRes, notesRes] = await Promise.all([
-            adminFetch("/api/admin/overview", reqOpts),
-            adminFetch("/api/admin/payments", reqOpts),
-            adminFetch("/api/admin/students", reqOpts),
-            adminFetch("/api/admin/lessons", reqOpts),
-            adminFetch("/api/admin/notes", reqOpts)
+            adminFetch("/api/admin/overview"),
+            adminFetch("/api/admin/payments"),
+            adminFetch("/api/admin/students"),
+            adminFetch("/api/admin/lessons"),
+            adminFetch("/api/admin/notes")
         ]);
 
-        // Server verified! Reveal dashboard and keep Bearer token in sessionStorage for API calls
-        if (token) {
-            sessionStorage.setItem("oav_admin_token", token);
-            if (adminTokenInput) adminTokenInput.value = token;
-        }
         if (loginInput) loginInput.value = "";
+        if (adminTokenInput) adminTokenInput.value = "";
         showAdminDashboard();
 
         paymentsList = paymentsRes.payments || [];
@@ -508,7 +456,6 @@ async function loadAdminData(explicitToken, useExistingCookieSession = false) {
         renderView();
 
     } catch (err) {
-        sessionStorage.removeItem("oav_admin_token");
         hideAdminDashboard();
         showLoginError("❌ Access Denied: " + (err.message || "Incorrect administrator password."));
         if (loginInput) {
@@ -792,8 +739,8 @@ function renderView() {
                             <td>
                                 <i class="fas fa-phone" style="color:#10b981; font-size:0.8rem;"></i> ${escapeHtml(s.mobile)}<br>
                                 ${s.parent_mobile
-                                    ? `<small style="color:#1d4ed8; font-weight:600; display:inline-block; margin:2px 0;"><i class="fas fa-user-shield"></i> Parent: ${escapeHtml(s.parent_mobile)}</small><br>`
-                                    : `<small style="background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:4px; font-weight:700; display:inline-block; margin:2px 0;"><i class="fas fa-exclamation-triangle"></i> Missing Parent No.</small><br>`}
+                    ? `<small style="color:#1d4ed8; font-weight:600; display:inline-block; margin:2px 0;"><i class="fas fa-user-shield"></i> Parent: ${escapeHtml(s.parent_mobile)}</small><br>`
+                    : `<small style="background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:4px; font-weight:700; display:inline-block; margin:2px 0;"><i class="fas fa-exclamation-triangle"></i> Missing Parent No.</small><br>`}
                                 <small style="color:#64748b;">${escapeHtml(s.email)}</small>
                             </td>
                             <td><strong style="color:#1e3a8a;">Class ${escapeHtml(s.student_class)}</strong></td>
@@ -1248,31 +1195,33 @@ document.addEventListener("click", async (e) => {
     }
 });
 
+function closeAdminVideoModal() {
+    if (adminVideoModal) adminVideoModal.style.display = "none";
+    const activeFrame = document.getElementById("adminVideoFrame");
+    if (activeFrame) activeFrame.src = "";
+    const container = document.getElementById("videoContainerBox");
+    if (container) {
+        container.querySelectorAll("video").forEach(v => { try { v.pause(); v.removeAttribute("src"); } catch (_) { } });
+        container.innerHTML = "";
+    }
+    document.body.style.overflow = "auto";
+}
+
 // --- Close Video Modal ---
 if (closeAdminVideoModalBtn) {
-    closeAdminVideoModalBtn.addEventListener("click", () => {
-        if (adminVideoModal) adminVideoModal.style.display = "none";
-        if (adminVideoFrame) adminVideoFrame.src = "";
-        document.body.style.overflow = "auto";
-    });
+    closeAdminVideoModalBtn.addEventListener("click", closeAdminVideoModal);
 }
 
 if (adminVideoModal) {
     adminVideoModal.addEventListener("click", (e) => {
-        if (e.target === adminVideoModal) {
-            adminVideoModal.style.display = "none";
-            if (adminVideoFrame) adminVideoFrame.src = "";
-            document.body.style.overflow = "auto";
-        }
+        if (e.target === adminVideoModal) closeAdminVideoModal();
     });
 }
 
 // Close on ESC
 document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && adminVideoModal && adminVideoModal.style.display === "flex") {
-        adminVideoModal.style.display = "none";
-        if (adminVideoFrame) adminVideoFrame.src = "";
-        document.body.style.overflow = "auto";
+        closeAdminVideoModal();
     }
 });
 
@@ -1295,6 +1244,9 @@ if (addLessonForm) {
         saveBtn.disabled = true;
 
         try {
+            if (!safeExternalUrl(videoUrl)) {
+                throw new Error("Video / Live URL must start with https:// or http://");
+            }
             await adminFetch("/api/admin/lessons", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -1338,6 +1290,9 @@ if (addNoteForm) {
         saveBtn.disabled = true;
 
         try {
+            if (fileUrl && !safeExternalUrl(fileUrl)) {
+                throw new Error("Study Note File URL must start with https:// or http://");
+            }
             await adminFetch("/api/admin/notes", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -1395,7 +1350,11 @@ function exportToCsv(filename, rows) {
     const processRow = (row) => {
         return row.map(val => {
             if (val === null || val === undefined) return '""';
-            const str = String(val).replace(/"/g, '""');
+            let raw = String(val);
+            if (/^[=+\-@\t\r]/.test(raw)) {
+                raw = "'" + raw;
+            }
+            const str = raw.replace(/"/g, '""');
             return `"${str}"`;
         }).join(",");
     };
@@ -1475,8 +1434,11 @@ document.getElementById("exportBtn").addEventListener("click", () => {
 });
 
 // --- Search and Filter Listeners ---
-document.getElementById("unlockBtn").addEventListener("click", loadAdminData);
-document.getElementById("refreshBtn").addEventListener("click", loadAdminData);
+document.getElementById("unlockBtn").addEventListener("click", () => {
+    const val = adminTokenInput ? adminTokenInput.value.trim() : "";
+    loadAdminData(val);
+});
+document.getElementById("refreshBtn").addEventListener("click", () => loadAdminData("", true));
 searchInput.addEventListener("input", renderView);
 classFilter.addEventListener("change", renderView);
 statusFilter.addEventListener("change", renderView);
@@ -1487,12 +1449,12 @@ if (adminTokenInput) {
     adminTokenInput.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
             e.preventDefault();
-            loadAdminData();
+            loadAdminData(adminTokenInput.value.trim());
         }
     });
 }
 
-// --- Google Drive Cloud Settings Manager ---
+// --- Google Drive Cloud Settings Manager (Server Env Controlled) ---
 async function renderDriveSection() {
     const input = document.getElementById("driveWebhookUrlInput");
     const secretInput = document.getElementById("driveSecretKeyInput");
@@ -1500,45 +1462,33 @@ async function renderDriveSection() {
     const icon = document.getElementById("driveStatusIcon");
     const text = document.getElementById("driveStatusText");
 
-    const DEFAULT_DRIVE_WEBHOOK = "https://script.google.com/macros/s/AKfycbyi9sbhUiJSupYRo-KfXC5XDOwbO3Jt9rEQ2baq53K6c5wtYoDwCPs8OpXmJ88gwTuVKQ/exec";
-    const savedUrl = localStorage.getItem("oav_drive_webhook_url") || DEFAULT_DRIVE_WEBHOOK;
-    const savedSecret = localStorage.getItem("oav_drive_secret_key") || "oav_mantra_vault_secure_2026_9971";
-    if (input && !input.value) {
-        input.value = savedUrl;
-    }
-    if (secretInput && !secretInput.value) {
-        secretInput.value = savedSecret;
-    }
-
     let backendConfigured = false;
+    let maskedWebhook = "";
     try {
         const res = await adminFetch("/api/admin/drive-config");
-        if (res && res.configured) {
-            backendConfigured = true;
-            if (res.fullWebhookUrl && input) input.value = res.fullWebhookUrl;
-            if (res.secretKey && secretInput) secretInput.value = res.secretKey;
+        if (res) {
+            backendConfigured = Boolean(res.configured);
+            maskedWebhook = res.webhookUrl || "";
+            if (input && maskedWebhook && !input.value) input.value = maskedWebhook;
+            if (secretInput) secretInput.placeholder = res.secretConfigured ? "Configured securely on server (hidden)" : "Not set on server env";
         }
-    } catch (e) {
-        // Backend offline or on Vercel
-    }
-
-    const isConnected = Boolean((input && input.value && input.value.startsWith("https://script.google.com/")) || backendConfigured);
+    } catch (e) { }
 
     if (banner && icon && text) {
-        if (isConnected) {
+        if (backendConfigured) {
             banner.style.background = "#dcfce7";
             banner.style.color = "#166534";
             banner.style.border = "1px solid #bbf7d0";
             icon.className = "fas fa-shield-alt";
             icon.style.color = "#16a34a";
-            text.innerHTML = `<strong>Google Drive Cloud Active & Secure!</strong> Photos and payment proofs are safely routed to <strong>oavmantra@gmail.com</strong> Google Drive with cryptographic secret key authentication.`;
+            text.innerHTML = `<strong>Google Drive Cloud Active &amp; Secure!</strong> Files route server-side via environment secrets (<code>GOOGLE_DRIVE_WEBHOOK_URL</code> &amp; <code>OAV_DRIVE_SECRET_KEY</code>) to private Drive Vault folders.`;
         } else {
             banner.style.background = "#fef3c7";
             banner.style.color = "#92400e";
             banner.style.border = "1px solid #fde68a";
             icon.className = "fas fa-exclamation-triangle";
             icon.style.color = "#d97706";
-            text.innerHTML = `<strong>Google Drive Not Connected:</strong> Paste your Google Apps Script Web App URL below to automatically store student photos and payment screenshots directly into your Google Drive.`;
+            text.innerHTML = `<strong>Google Drive Server Integration Incomplete:</strong> Set <code>GOOGLE_DRIVE_WEBHOOK_URL</code> and <code>OAV_DRIVE_SECRET_KEY</code> in Vercel Environment Variables (or local <code>.env</code>) and <code>OAV_SECURITY_SECRET</code> in Apps Script Script Properties.`;
         }
     }
 }
@@ -1546,151 +1496,82 @@ async function renderDriveSection() {
 function setupDriveSectionListeners() {
     const saveBtn = document.getElementById("saveDriveWebhookBtn");
     const testBtn = document.getElementById("testDriveWebhookBtn");
-    const resetBtn = document.getElementById("resetDriveWebhookBtn");
     const copyBtn = document.getElementById("copyScriptCodeBtn");
     const input = document.getElementById("driveWebhookUrlInput");
     const secretInput = document.getElementById("driveSecretKeyInput");
     const feedback = document.getElementById("driveFeedbackMsg");
 
-    const DEFAULT_DRIVE_WEBHOOK = "https://script.google.com/macros/s/AKfycbyi9sbhUiJSupYRo-KfXC5XDOwbO3Jt9rEQ2baq53K6c5wtYoDwCPs8OpXmJ88gwTuVKQ/exec";
-    const DEFAULT_SECRET_KEY = "oav_mantra_vault_secure_2026_9971";
-
-    if (resetBtn && input) {
-        resetBtn.addEventListener("click", () => {
-            input.value = DEFAULT_DRIVE_WEBHOOK;
-            if (secretInput) secretInput.value = DEFAULT_SECRET_KEY;
-            localStorage.setItem("oav_drive_webhook_url", DEFAULT_DRIVE_WEBHOOK);
-            localStorage.setItem("oav_drive_secret_key", DEFAULT_SECRET_KEY);
-            window.OAV_DRIVE_WEBHOOK_URL = DEFAULT_DRIVE_WEBHOOK;
-            window.OAV_DRIVE_SECRET_KEY = DEFAULT_SECRET_KEY;
-            if (feedback) {
-                feedback.style.color = "#16a34a";
-                feedback.textContent = "✅ Restored default verified Google Drive webhook!";
-            }
-            renderDriveSection();
-            alert("✅ Reset to default verified Google Drive webhook URL & Security Key!\n\nURL: " + DEFAULT_DRIVE_WEBHOOK);
-        });
-    }
+    try {
+        localStorage.removeItem("oav_drive_webhook_url");
+        localStorage.removeItem("oav_drive_secret_key");
+    } catch (_) { }
 
     if (saveBtn && input) {
         saveBtn.addEventListener("click", async () => {
             const url = input.value.trim();
-            const secretKey = (secretInput ? secretInput.value.trim() : "") || DEFAULT_SECRET_KEY;
+            const secretKey = secretInput ? secretInput.value.trim() : "";
             if (!url || !url.startsWith("https://script.google.com/")) {
                 alert("Please enter a valid Google Apps Script Web App URL (starts with https://script.google.com/).");
                 return;
             }
-
-            localStorage.setItem("oav_drive_webhook_url", url);
-            localStorage.setItem("oav_drive_secret_key", secretKey);
-            window.OAV_DRIVE_WEBHOOK_URL = url;
-            window.OAV_DRIVE_SECRET_KEY = secretKey;
-
             try {
-                await adminFetch("/api/admin/drive-config", {
+                const res = await adminFetch("/api/admin/drive-config", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ webhookUrl: url, secretKey })
                 });
+                if (feedback) {
+                    feedback.style.color = "#16a34a";
+                    feedback.textContent = "✅ " + (res.message || "Google Drive configuration saved.");
+                }
+                if (secretInput) secretInput.value = "";
+                renderDriveSection();
+                alert("✅ Google Drive Webhook saved securely on backend.");
             } catch (e) {
-                // Ignore if backend offline
+                if (feedback) {
+                    feedback.style.color = "#b45309";
+                    feedback.textContent = e.message;
+                }
+                alert(e.message || "Update GOOGLE_DRIVE_WEBHOOK_URL & OAV_DRIVE_SECRET_KEY in Vercel Environment Variables.");
             }
-
-            if (feedback) {
-                feedback.style.color = "#16a34a";
-                feedback.textContent = "✅ Google Drive Webhook URL & Secret Key saved successfully!";
-            }
-            renderDriveSection();
-            alert("✅ Google Drive Webhook URL & Security Key saved!\nAll photo and screenshot uploads will now automatically save into your oavmantra@gmail.com Google Drive, saving 100% of your Supabase free tier storage!");
         });
     }
 
-    if (testBtn && input) {
+    if (testBtn) {
         testBtn.addEventListener("click", async () => {
-            let rawUrl = (input.value.trim() || localStorage.getItem("oav_drive_webhook_url") || "").trim();
-            // Automatically clean /dev URLs if accidentally copied from Apps Script editor
-            let url = rawUrl.replace(/\/dev(\?.*)?$/, "/exec");
-            if (url !== rawUrl && input) input.value = url;
-
-            const secretKey = (secretInput ? secretInput.value.trim() : "") || localStorage.getItem("oav_drive_secret_key") || DEFAULT_SECRET_KEY;
-            if (!url) {
-                alert("Please enter a Google Apps Script Web App URL first.");
-                return;
-            }
-
             testBtn.disabled = true;
             testBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Testing Upload...';
             if (feedback) {
                 feedback.style.color = "#2563eb";
-                feedback.textContent = "Sending authenticated test upload to Google Drive...";
+                feedback.textContent = "Testing authenticated server-side upload to Google Drive...";
             }
 
             try {
-                // Real 120x40 verification PNG badge (renders in Google Drive web viewer without preview errors)
                 const testPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAAoCAIAAAC6iKlyAAAAZElEQVR4nO3QAQkAIADAMMuYzPiWsIXCHTzA2Zhr60Lj+cEngQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtzqeDi3WAhyn8gAAAABJRU5ErkJggg==";
-                const testPayload = {
-                    secretKey: secretKey,
-                    action: "upload_photo",
-                    folderType: "photos",
-                    base64Data: testPng,
-                    fileName: `CONNECTION_TEST_${Date.now()}.png`,
-                    studentName: "Test_Admin_Connection",
-                    enrollmentId: "TEST-DRIVE-OAV",
-                    description: "Verification test file created by OAV Mantra Admin Panel."
-                };
+                const data = await adminFetch("/api/drive-upload", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        action: "upload_photo",
+                        folderType: "photos",
+                        base64Data: testPng,
+                        fileName: `CONNECTION_TEST_${Date.now()}.png`,
+                        studentName: "Test_Admin_Connection",
+                        enrollmentId: "TEST-DRIVE-OAV",
+                        description: "Verification test file created by OAV Mantra Admin Console."
+                    })
+                });
 
-                let data = null;
-                let proxyErrorMsg = null;
-
-                // Method 1: Try serverless proxy on Vercel (100% bypasses browser CORS)
-                try {
-                    const proxyRes = await fetch("/api/drive-upload", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ webhookUrl: url, ...testPayload }),
-                        __supabase_direct: true
-                    });
-                    const resJson = await proxyRes.json().catch(() => null);
-                    if (proxyRes.ok && resJson && (resJson.fileUrl || resJson.webViewLink || resJson.success)) {
-                        data = resJson;
-                    } else if (resJson && resJson.error) {
-                        proxyErrorMsg = resJson.error;
-                    }
-                } catch (proxyErr) {
-                    // Fall back to direct fetch only if proxy route failed
-                }
-
-                // If proxy returned an authorization error from Google, report the exact cause
-                if (!data && proxyErrorMsg) {
-                    if (proxyErrorMsg.includes("401") || proxyErrorMsg.includes("Unauthorized")) {
-                        throw new Error("Google returned 401 Unauthorized. This Apps Script deployment does not allow public access. Click 'Reset Default' to restore the working Google Drive connection, or set 'Who has access: Anyone' in script.google.com.");
-                    }
-                    if (proxyErrorMsg.includes("403") || proxyErrorMsg.includes("secret key")) {
-                        throw new Error("Invalid Secret Key. Ensure Secret Key is: " + DEFAULT_SECRET_KEY);
-                    }
-                    throw new Error(proxyErrorMsg);
-                }
-
-                // Method 2: Direct browser fetch using text/plain (CORS simple request - avoids OPTIONS preflight rejection)
-                if (!data) {
-                    const res = await fetch(url, {
-                        method: "POST",
-                        headers: { "Content-Type": "text/plain;charset=utf-8" },
-                        body: JSON.stringify(testPayload)
-                    });
-                    data = await res.json().catch(() => ({}));
-                }
-
-                if (data && (data.fileUrl || data.webViewLink || data.success)) {
-                    const link = data.fileUrl || data.webViewLink;
+                const safeLink = safeExternalUrl(data.fileUrl || data.webViewLink);
+                if (safeLink) {
                     if (feedback) {
                         feedback.style.color = "#16a34a";
-                        feedback.innerHTML = `✅ <strong>Success!</strong> Authenticated test file uploaded to Google Drive. <a href="${link}" target="_blank" style="color:#2563eb; text-decoration:underline;">View uploaded file in Drive</a>`;
+                        feedback.innerHTML = `✅ <strong>Success!</strong> Authenticated test file uploaded to Google Drive. <a href="${escapeHtml(safeLink)}" target="_blank" rel="noopener" style="color:#2563eb; text-decoration:underline;">View uploaded file in Drive</a>`;
                     }
                     renderDriveSection();
-                    alert("🎉 Google Drive connected successfully!\nA verified test file was created in your '📁 OAV Mantra Cloud Vault/📁 Student Photos' folder in Google Drive.");
+                    alert("🎉 Google Drive connected successfully! Verified test file uploaded via server relay.");
                 } else {
-                    throw new Error(data.error || "Invalid response from Google Apps Script.");
+                    throw new Error(data.error || "Drive test completed without returning a file link.");
                 }
             } catch (err) {
                 console.error("Drive test error:", err);
@@ -1708,15 +1589,7 @@ function setupDriveSectionListeners() {
 
     if (copyBtn) {
         copyBtn.addEventListener("click", () => {
-            fetch("google-apps-script/GoogleDriveUploader.gs")
-                .then(r => r.text())
-                .then(code => {
-                    navigator.clipboard.writeText(code);
-                    alert("📋 Google Apps Script code copied to clipboard! Paste it into script.google.com and deploy.");
-                })
-                .catch(() => {
-                    alert("Open file 'google-apps-script/GoogleDriveUploader.gs' in your editor to copy the code.");
-                });
+            alert("Open file 'google-apps-script/GoogleDriveUploader.gs' in your workspace repository to review & copy the latest Apps Script connector, and set OAV_SECURITY_SECRET in Script Properties.");
         });
     }
 }
@@ -1751,7 +1624,7 @@ function setupLoginGateListeners() {
             try {
                 await fetch(`${API_BASE}/api/admin/logout`, { method: "POST", credentials: "include" });
             } catch (e) { }
-            sessionStorage.removeItem("oav_admin_token");
+            try { sessionStorage.removeItem("oav_admin_token"); } catch (_) { }
             if (loginInput) loginInput.value = "";
             if (adminTokenInput) adminTokenInput.value = "";
             paymentsList = [];
@@ -1765,24 +1638,21 @@ function setupLoginGateListeners() {
     }
 }
 
-// Auto-load and boot admin console (Server-side session verification)
+// Auto-load and boot admin console (HttpOnly Cookie Session Verification)
 async function bootAdmin() {
+    try { sessionStorage.removeItem("oav_admin_token"); } catch (_) { }
     setupDriveSectionListeners();
     setupLoginGateListeners();
 
-    const savedToken = (sessionStorage.getItem("oav_admin_token") || "").trim();
-    if (savedToken) {
-        if (adminTokenInput) adminTokenInput.value = savedToken;
-        loadAdminData(savedToken);
-    } else {
-        try {
-            const sRes = await fetch(`${API_BASE}/api/admin/session`, { credentials: "include" });
-            const sData = await sRes.json().catch(() => ({}));
-            if (sRes.ok && sData.authenticated) {
-                loadAdminData("", true);
-                return;
-            }
-        } catch (e) { }
+    try {
+        const sRes = await fetch(`${API_BASE}/api/admin/session`, { credentials: "include" });
+        const sData = await sRes.json().catch(() => ({}));
+        if (sRes.ok && sData.authenticated) {
+            loadAdminData("", true);
+        } else {
+            hideAdminDashboard();
+        }
+    } catch (e) {
         hideAdminDashboard();
     }
 
@@ -1803,10 +1673,10 @@ async function bootAdmin() {
                 previewBox.style.alignItems = "center";
                 previewBox.style.gap = "12px";
                 previewBox.innerHTML = `
-                    <img src="https://img.youtube.com/vi/${ytId}/hqdefault.jpg" alt="YouTube Thumbnail" style="width:90px; height:54px; object-fit:cover; border-radius:6px; border:1px solid #93c5fd;">
+                    <img src="https://img.youtube.com/vi/${encodeURIComponent(ytId)}/hqdefault.jpg" alt="YouTube Thumbnail" style="width:90px; height:54px; object-fit:cover; border-radius:6px; border:1px solid #93c5fd;">
                     <div>
                         <strong style="color:#1d4ed8; font-size:0.88rem;"><i class="fab fa-youtube" style="color:#dc2626;"></i> Valid YouTube Video Detected</strong><br>
-                        <span style="font-size:0.8rem; color:#475569;">Video ID: <code>${ytId}</code></span>
+                        <span style="font-size:0.8rem; color:#475569;">Video ID: <code>${escapeHtml(ytId)}</code></span>
                     </div>
                 `;
             } else if (/meet\.google\.com|zoom\.us/i.test(val)) {

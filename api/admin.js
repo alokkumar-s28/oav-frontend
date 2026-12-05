@@ -1,166 +1,138 @@
-const crypto = require("node:crypto");
-const { sbQuery, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
+"use strict";
+
+const { sbQuery, sbSelect, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
 const { sendStudentStatusEmail } = require("./_mailer");
-const { getProviderStatus, dispatchStudentAndParentAlert, runIncompleteClassCheck } = require("./_messenger");
-
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "oav-mantra.2026";
-const COOKIE_NAME = "oav_admin_session";
-const SESSION_TTL_SEC = 12 * 60 * 60; // 12 hours
-const DEFAULT_DRIVE_WEBHOOK = "https://script.google.com/macros/s/AKfycbyi9sbhUiJSupYRo-KfXC5XDOwbO3Jt9rEQ2baq53K6c5wtYoDwCPs8OpXmJ88gwTuVKQ/exec";
-
-function safeCompare(a, b) {
-  const s1 = Buffer.from(String(a || ""), "utf8");
-  const s2 = Buffer.from(String(b || ""), "utf8");
-  const len = Math.max(s1.length, s2.length, 1);
-  const b1 = Buffer.alloc(len);
-  const b2 = Buffer.alloc(len);
-  s1.copy(b1);
-  s2.copy(b2);
-  return crypto.timingSafeEqual(b1, b2) && s1.length === s2.length;
-}
-
-function signSession(exp) {
-  return crypto.createHmac("sha256", ADMIN_TOKEN).update(`admin:${exp}`).digest("hex");
-}
-
-function makeSessionCookie(req, exp) {
-  const value = `${exp}.${signSession(exp)}`;
-  const isHttps = req.headers["x-forwarded-proto"] === "https" || process.env.VERCEL === "1";
-  return `${COOKIE_NAME}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SEC}${isHttps ? "; Secure" : ""}`;
-}
-
-function clearSessionCookie(req) {
-  const isHttps = req.headers["x-forwarded-proto"] === "https" || process.env.VERCEL === "1";
-  return `${COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${isHttps ? "; Secure" : ""}`;
-}
-
-function parseCookies(req) {
-  const out = {};
-  const raw = String(req.headers.cookie || "");
-  raw.split(";").forEach(part => {
-    const idx = part.indexOf("=");
-    if (idx > 0) {
-      out[part.slice(0, idx).trim()] = part.slice(idx + 1).trim();
-    }
-  });
-  return out;
-}
-
-function isAdminRequest(req) {
-  const auth = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
-  if (auth && safeCompare(auth, ADMIN_TOKEN)) return true;
-
-  const cookies = parseCookies(req);
-  const token = cookies[COOKIE_NAME];
-  if (!token || !token.includes(".")) return false;
-  const [expStr, sig] = token.split(".");
-  const exp = Number(expStr);
-  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;
-  return safeCompare(sig, signSession(expStr));
-}
+const { getProviderStatus, dispatchStudentAndParentAlert, runIncompleteClassCheck, normalizeIndianMobile } = require("./_messenger");
+const {
+  applySecurityHeaders,
+  enforceRateLimit,
+  safeCompare,
+  getAdminToken,
+  ADMIN_SESSION_TTL_SEC,
+  makeAdminCookie,
+  clearAdminCookie,
+  isAdminRequest,
+  parseJsonBody,
+  clean,
+  normalizeGrade,
+  safeExternalHttpUrl,
+  getDriveConfigFromEnv
+} = require("./_security");
 
 function formatVideoUrl(url) {
-  if (!url) return "";
-  let trimmed = String(url).trim();
-  const srcMatch = trimmed.match(/src=["']([^"']+)["']/i);
-  if (srcMatch && srcMatch[1]) trimmed = srcMatch[1].trim();
-  const ytMatch = trimmed.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|shorts\/|live\/|watch\?v=|watch\?.+?&v=))([\w-]{11})/i) || trimmed.match(/^([\w-]{11})$/);
-  if (ytMatch && ytMatch[1]) return `https://www.youtube.com/embed/${ytMatch[1]}`;
-  const vimeoMatch = trimmed.match(/vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/[^\/]*\/videos\/|album\/\d+\/video\/|video\/|)(\d+)/i);
-  if (vimeoMatch && vimeoMatch[1]) return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
-  if (trimmed.includes("drive.google.com/file/d/")) return trimmed.replace(/\/view.*$/, "/preview");
-  return trimmed;
+  let cleanUrl = String(url || "").trim();
+  if (!cleanUrl) return "";
+  const srcMatch = cleanUrl.match(/src=["']([^"']+)["']/i);
+  if (srcMatch && srcMatch[1]) cleanUrl = srcMatch[1].trim();
+  const safe = safeExternalHttpUrl(cleanUrl);
+  if (!safe) return "";
+  const ytMatch = safe.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i);
+  if (ytMatch && ytMatch[1]) return `https://www.youtube.com/watch?v=${ytMatch[1]}`;
+  return safe;
 }
 
 function extractRoute(req) {
-  const url = new URL(req.url, "https://oavmantra.vercel.app");
-  let route = (req.query && req.query.route) || url.searchParams.get("route") || url.pathname.replace(/^\/api\/admin\/?/, "");
-  return String(route || "").replace(/^\/+|\/+$/g, "");
+  const urlObj = new URL(req.url, "http://localhost");
+  const fromQuery = String((req.query && req.query.route) || urlObj.searchParams.get("route") || "").trim();
+  const route = fromQuery || urlObj.pathname.replace(/^\/api\/admin\/?/, "");
+  return { route: route.replace(/^\/+|\/+$/g, ""), urlObj };
 }
 
-function setCors(req, res) {
-  const allowed = ["https://oavmantra.vercel.app", "http://localhost:3000", "http://127.0.0.1:3000"];
-  const origin = req.headers.origin || "";
-  if (allowed.includes(origin)) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-  }
-  res.setHeader("Access-Control-Allow-Credentials", "true");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+function isSafePathId(raw) {
+  return /^[A-Za-z0-9_-]{1,60}$/.test(String(raw || "").trim());
 }
 
 module.exports = async function handler(req, res) {
-  setCors(req, res);
-  if (req.method === "OPTIONS") return res.status(200).end();
+  applySecurityHeaders(req, res);
+  if (req.method === "OPTIONS") return res.status(204).end();
 
-  const route = extractRoute(req);
+  const { route, urlObj } = extractRoute(req);
   const method = req.method;
-  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+  const body = parseJsonBody(req);
+  if (body === null) {
+    return res.status(400).json({ error: "Invalid JSON request body." });
+  }
+
+  const adminToken = getAdminToken();
 
   try {
-    // Public Admin Session Check (never leaks credentials)
+    // 1. Public Admin Session Check
     if (route === "session" && method === "GET") {
-      return res.status(200).json({ authenticated: isAdminRequest(req) });
+      return res.status(200).json({
+        authenticated: Boolean(adminToken && isAdminRequest(req)),
+        configured: Boolean(adminToken)
+      });
     }
 
-    // Admin Login (validates on server & issues HttpOnly signed session cookie)
+    // 2. Admin Login (fail-closed when ADMIN_TOKEN unset)
     if (route === "login" && method === "POST") {
-      const supplied = String(body.password || body.token || "").trim() || String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
-      if (!safeCompare(supplied, ADMIN_TOKEN)) {
+      if (!enforceRateLimit(req, res, "admin_login", 10)) return;
+      if (!adminToken) {
+        return res.status(503).json({
+          authenticated: false,
+          error: "ADMIN_TOKEN environment variable is not configured on the server."
+        });
+      }
+      const supplied = String(body.password || body.token || "").trim()
+        || String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+      if (!supplied || !safeCompare(supplied, adminToken)) {
         return res.status(401).json({ authenticated: false, error: "Incorrect administrator password." });
       }
-      const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SEC;
-      res.setHeader("Set-Cookie", makeSessionCookie(req, exp));
+      const exp = Math.floor(Date.now() / 1000) + ADMIN_SESSION_TTL_SEC;
+      res.setHeader("Set-Cookie", makeAdminCookie(req, exp));
       return res.status(200).json({ authenticated: true });
     }
 
-    // Admin Logout (clears HttpOnly cookie)
+    // 3. Admin Logout
     if (route === "logout" && method === "POST") {
-      res.setHeader("Set-Cookie", clearSessionCookie(req));
+      res.setHeader("Set-Cookie", clearAdminCookie(req));
       return res.status(200).json({ success: true });
     }
 
-    // Every admin data/mutation route requires server-verified authentication
+    // Require configured server token & verified admin authentication
+    if (!adminToken) {
+      return res.status(503).json({ error: "ADMIN_TOKEN environment variable is not configured on the server." });
+    }
     if (!isAdminRequest(req)) {
       return res.status(401).json({ error: "Administrator authentication required. Access denied." });
     }
 
-    // Refresh session cookie cleanly on valid bearer calls
+    // Refresh HttpOnly cookie on Bearer calls
     if (route === "overview" && req.headers.authorization) {
-      const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SEC;
-      res.setHeader("Set-Cookie", makeSessionCookie(req, exp));
+      const exp = Math.floor(Date.now() / 1000) + ADMIN_SESSION_TTL_SEC;
+      res.setHeader("Set-Cookie", makeAdminCookie(req, exp));
     }
 
     if (route === "overview" && method === "GET") {
-      const [sRes, pRes, lRes, nRes] = await Promise.all([
-        sbQuery("students?select=status"),
-        sbQuery("payments?select=amount,status"),
-        sbQuery("lessons?select=id"),
-        sbQuery("study_notes?select=id")
+      const [students, payments, lessons, notes] = await Promise.all([
+        sbSelect("students?select=status"),
+        sbSelect("payments?select=amount,status"),
+        sbSelect("lessons?select=id"),
+        sbSelect("study_notes?select=id")
       ]);
-      const students = (await sRes.json().catch(() => [])) || [];
-      const payments = (await pRes.json().catch(() => [])) || [];
-      const lessons = (await lRes.json().catch(() => [])) || [];
-      const notes = (await nRes.json().catch(() => [])) || [];
+
+      const verifiedRevenue = payments
+        .filter(p => p.status === "verified")
+        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
       return res.status(200).json({
         totalStudents: students.length,
-        activeStudents: students.filter(s => s.status === "active").length,
+        activeStudents: students.filter(s => s.status === "active" || s.status === "verified").length,
         pendingPayments: payments.filter(p => p.status === "pending_verification").length,
         paymentReview: students.filter(s => s.status === "payment_review" || s.status === "pending_payment").length,
-        verifiedRevenue: payments.filter(p => p.status === "verified").reduce((sum, p) => sum + (Number(p.amount) || 0), 0),
+        totalRevenue: verifiedRevenue,
+        verifiedRevenue,
         totalLessons: lessons.length,
         totalNotes: notes.length
       });
     }
 
     if (route === "payments" && method === "GET") {
-      const [pRes, sRes] = await Promise.all([
-        sbQuery("payments?order=id.desc&select=*"),
-        sbQuery("students?select=*")
+      const [payments, rawStudents] = await Promise.all([
+        sbSelect("payments?order=id.desc&select=*"),
+        sbSelect("students?select=*")
       ]);
-      const payments = (await pRes.json().catch(() => [])) || [];
-      const students = assignRollNumbers((await sRes.json().catch(() => [])) || []);
+      const students = assignRollNumbers(rawStudents);
       const sMap = new Map(students.map(s => [s.enrollment_id, s]));
 
       const formatted = payments.map(p => {
@@ -180,12 +152,11 @@ module.exports = async function handler(req, res) {
     }
 
     if (route === "students" && method === "GET") {
-      const [sRes, pRes] = await Promise.all([
-        sbQuery("students?order=id.desc&select=*"),
-        sbQuery("payments?order=id.desc&select=*")
+      const [rawStudents, payments] = await Promise.all([
+        sbSelect("students?order=id.desc&select=*"),
+        sbSelect("payments?order=id.desc&select=*")
       ]);
-      const students = assignRollNumbers((await sRes.json().catch(() => [])) || []);
-      const payments = (await pRes.json().catch(() => [])) || [];
+      const students = assignRollNumbers(rawStudents);
 
       const formatted = students.map(s => {
         const p = payments.find(pay => pay.enrollment_id === s.enrollment_id);
@@ -201,26 +172,26 @@ module.exports = async function handler(req, res) {
     }
 
     if (route === "lessons" && method === "GET") {
-      const resL = await sbQuery("lessons?order=student_class.asc,position.asc,id.asc&select=*");
-      const lessons = (await resL.json().catch(() => [])) || [];
+      const lessons = await sbSelect("lessons?order=student_class.asc,position.asc,id.asc&select=*");
       return res.status(200).json({ lessons });
     }
 
     if (route === "notes" && method === "GET") {
-      const resN = await sbQuery("study_notes?order=student_class.asc,id.desc&select=*");
-      const notes = (await resN.json().catch(() => [])) || [];
+      const notes = await sbSelect("study_notes?order=student_class.asc,id.desc&select=*");
       return res.status(200).json({ notes });
     }
 
     const matchVerify = route.match(/^payments\/([^/]+)\/verify$/);
     if (matchVerify && method === "POST") {
-      const paymentId = encodeURIComponent(matchVerify[1]);
-      const pRes = await sbQuery(`payments?id=eq.${paymentId}&select=*`);
-      const payments = await pRes.json().catch(() => []);
+      const paymentId = Number(matchVerify[1]);
+      if (!Number.isInteger(paymentId) || paymentId < 1) {
+        return res.status(400).json({ error: "Invalid payment ID." });
+      }
+      const payments = await sbSelect(`payments?id=eq.${paymentId}&limit=1&select=*`);
       if (!payments.length) return res.status(404).json({ error: "Payment record not found." });
       const p = payments[0];
 
-      await Promise.all([
+      const [payPatch, stuPatch] = await Promise.all([
         sbQuery(`payments?id=eq.${paymentId}`, {
           method: "PATCH",
           body: JSON.stringify({ status: "verified", verified_at: new Date().toISOString() })
@@ -230,11 +201,13 @@ module.exports = async function handler(req, res) {
           body: JSON.stringify({ status: "active" })
         })
       ]);
+      if (!payPatch.ok || !stuPatch.ok) {
+        return res.status(500).json({ error: "Failed to update payment/student verification status in database." });
+      }
 
       let studentNotified = false;
-      const sRes = await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}&select=full_name,email,mobile,student_class`);
-      const sList = await sRes.json().catch(() => []);
-      if (sList && sList[0] && sList[0].email) {
+      const sList = await sbSelect(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}&select=full_name,email,mobile,student_class`).catch(() => []);
+      if (sList[0] && sList[0].email) {
         const mailRes = await sendStudentStatusEmail({
           toEmail: sList[0].email,
           studentName: sList[0].full_name,
@@ -242,8 +215,8 @@ module.exports = async function handler(req, res) {
           studentClass: sList[0].student_class,
           mobile: sList[0].mobile,
           approved: true
-        });
-        studentNotified = Boolean(mailRes.sent);
+        }).catch(() => ({ sent: false }));
+        studentNotified = Boolean(mailRes && mailRes.sent);
       }
 
       return res.status(200).json({ success: true, studentNotified });
@@ -251,17 +224,20 @@ module.exports = async function handler(req, res) {
 
     const matchReject = route.match(/^payments\/([^/]+)\/reject$/);
     if (matchReject && method === "POST") {
-      const paymentId = encodeURIComponent(matchReject[1]);
-      const reason = String(body.reason || "Payment could not be verified.").slice(0, 300);
-      const pRes = await sbQuery(`payments?id=eq.${paymentId}&select=*`);
-      const payments = await pRes.json().catch(() => []);
+      const paymentId = Number(matchReject[1]);
+      if (!Number.isInteger(paymentId) || paymentId < 1) {
+        return res.status(400).json({ error: "Invalid payment ID." });
+      }
+      const reason = clean(body.reason || "Payment could not be verified.", 300);
+      const payments = await sbSelect(`payments?id=eq.${paymentId}&limit=1&select=*`);
       if (!payments.length) return res.status(404).json({ error: "Payment record not found." });
       const p = payments[0];
 
-      await sbQuery(`payments?id=eq.${paymentId}`, {
+      const payPatch = await sbQuery(`payments?id=eq.${paymentId}`, {
         method: "PATCH",
         body: JSON.stringify({ status: "rejected" })
       });
+      if (!payPatch.ok) return res.status(500).json({ error: "Failed to reject payment in database." });
 
       const stPatch = await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}`, {
         method: "PATCH",
@@ -275,9 +251,8 @@ module.exports = async function handler(req, res) {
       }
 
       let studentNotified = false;
-      const sRes = await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}&select=full_name,email,mobile,student_class`);
-      const sList = await sRes.json().catch(() => []);
-      if (sList && sList[0] && sList[0].email) {
+      const sList = await sbSelect(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}&select=full_name,email,mobile,student_class`).catch(() => []);
+      if (sList[0] && sList[0].email) {
         const mailRes = await sendStudentStatusEmail({
           toEmail: sList[0].email,
           studentName: sList[0].full_name,
@@ -286,8 +261,8 @@ module.exports = async function handler(req, res) {
           mobile: sList[0].mobile,
           approved: false,
           reason
-        });
-        studentNotified = Boolean(mailRes.sent);
+        }).catch(() => ({ sent: false }));
+        studentNotified = Boolean(mailRes && mailRes.sent);
       }
 
       return res.status(200).json({ success: true, studentNotified });
@@ -295,67 +270,87 @@ module.exports = async function handler(req, res) {
 
     const matchStatus = route.match(/^students\/([^/]+)\/status$/);
     if (matchStatus && method === "POST") {
-      const target = decodeURIComponent(matchStatus[1]);
-      const newStatus = String(body.status || "").trim();
+      const target = decodeURIComponent(matchStatus[1]).trim();
+      if (!isSafePathId(target)) {
+        return res.status(400).json({ error: "Invalid student identifier." });
+      }
+      const newStatus = clean(body.status, 30);
       if (!["active", "pending_payment", "payment_review", "suspended", "rejected"].includes(newStatus)) {
         return res.status(400).json({ error: "Invalid status value." });
       }
-      const query = isNaN(target) ? `enrollment_id=eq.${encodeURIComponent(target)}` : `id=eq.${target}`;
-      const patchRes = await sbQuery(`students?${query}`, {
+      const query = /^\d+$/.test(target) ? `id=eq.${target}` : `enrollment_id=eq.${encodeURIComponent(target)}`;
+      let patchRes = await sbQuery(`students?${query}`, {
         method: "PATCH",
         body: JSON.stringify({ status: newStatus })
       });
       if (!patchRes.ok && newStatus === "rejected") {
-        await sbQuery(`students?${query}`, { method: "PATCH", body: JSON.stringify({ status: "suspended" }) });
+        patchRes = await sbQuery(`students?${query}`, { method: "PATCH", body: JSON.stringify({ status: "suspended" }) });
+      }
+      if (!patchRes.ok) {
+        return res.status(400).json({ error: "Failed to update student status." });
       }
       return res.status(200).json({ success: true });
     }
 
     const matchDelStudent = route.match(/^students\/([^/]+)$/);
     if (matchDelStudent && method === "DELETE") {
-      let enrollmentId = decodeURIComponent(matchDelStudent[1]);
-      if (!isNaN(enrollmentId)) {
-        const sRes = await sbQuery(`students?id=eq.${enrollmentId}&select=enrollment_id`);
-        const s = await sRes.json().catch(() => []);
-        if (s && s[0]) enrollmentId = s[0].enrollment_id;
+      let enrollmentId = decodeURIComponent(matchDelStudent[1]).trim();
+      if (!isSafePathId(enrollmentId)) {
+        return res.status(400).json({ error: "Invalid student identifier." });
       }
+      if (/^\d+$/.test(enrollmentId)) {
+        const s = await sbSelect(`students?id=eq.${enrollmentId}&limit=1&select=enrollment_id`);
+        if (s[0]) enrollmentId = s[0].enrollment_id;
+      }
+      const eEnc = encodeURIComponent(enrollmentId);
       await Promise.all([
-        sbQuery(`payments?enrollment_id=eq.${encodeURIComponent(enrollmentId)}`, { method: "DELETE" }),
-        sbQuery(`lesson_progress?enrollment_id=eq.${encodeURIComponent(enrollmentId)}`, { method: "DELETE" }),
-        sbQuery(`quiz_results?enrollment_id=eq.${encodeURIComponent(enrollmentId)}`, { method: "DELETE" }),
-        sbQuery(`students?enrollment_id=eq.${encodeURIComponent(enrollmentId)}`, { method: "DELETE" })
+        sbQuery(`class_alert_logs?enrollment_id=eq.${eEnc}`, { method: "DELETE" }).catch(() => null),
+        sbQuery(`payments?enrollment_id=eq.${eEnc}`, { method: "DELETE" }),
+        sbQuery(`lesson_progress?enrollment_id=eq.${eEnc}`, { method: "DELETE" }),
+        sbQuery(`quiz_results?enrollment_id=eq.${eEnc}`, { method: "DELETE" }),
+        sbQuery(`students?enrollment_id=eq.${eEnc}`, { method: "DELETE" })
       ]);
       return res.status(200).json({ success: true });
     }
 
     if (route === "lessons" && method === "POST") {
-      const student_class = String(body.student_class || body.studentClass || "VI").trim().toUpperCase();
-      const subject = String(body.subject || "General").trim();
-      const title = String(body.title || "").trim();
+      const student_class = normalizeGrade(body.student_class || body.studentClass || "VI");
+      const subject = clean(body.subject || "General", 80);
+      const title = clean(body.title, 200);
       const video_url = formatVideoUrl(body.video_url || body.videoUrl);
-      const lesson_type = String(body.lesson_type || body.lessonType || "video").trim() === "live" ? "live" : "video";
-      const description = String(body.description || "").trim();
-      if (!title || !video_url) return res.status(400).json({ error: "Lesson title and video link are required." });
+      const lesson_type = clean(body.lesson_type || body.lessonType || "video", 20) === "live" ? "live" : "video";
+      const description = clean(body.description, 1500);
+      const duration_minutes = Math.min(360, Math.max(1, Math.trunc(Number(body.duration_minutes || body.durationMinutes) || 20)));
 
-      const wr = await sbWriteSchemaSafe("lessons", "POST", { student_class, subject, title, video_url, lesson_type, description });
+      if (!student_class) return res.status(400).json({ error: "Invalid class selected (VI to X required)." });
+      if (!title || !video_url) return res.status(400).json({ error: "Valid lesson title and https/http video link are required." });
+
+      const wr = await sbWriteSchemaSafe("lessons", "POST", { student_class, subject, title, video_url, lesson_type, description, duration_minutes });
       if (!wr.ok) return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to publish lesson." });
       return res.status(201).json({ success: true });
     }
 
     const matchDelLesson = route.match(/^lessons\/([^/]+)$/);
     if (matchDelLesson && method === "DELETE") {
-      const id = encodeURIComponent(matchDelLesson[1]);
+      const id = Number(matchDelLesson[1]);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: "Invalid lesson ID." });
+      await sbQuery(`class_alert_logs?lesson_id=eq.${id}`, { method: "DELETE" }).catch(() => null);
+      await sbQuery(`lesson_progress?lesson_id=eq.${id}`, { method: "DELETE" }).catch(() => null);
       const r = await sbQuery(`lessons?id=eq.${id}`, { method: "DELETE" });
       if (!r.ok) return res.status(400).json({ error: "Failed to delete lesson." });
       return res.status(200).json({ success: true });
     }
 
     if (route === "notes" && method === "POST") {
-      const student_class = String(body.student_class || body.studentClass || "VI").trim().toUpperCase();
-      const subject = String(body.subject || "General").trim();
-      const title = String(body.title || "").trim();
-      const file_url = String(body.file_url || body.fileUrl || "").trim();
-      const content = String(body.content || "").trim();
+      const student_class = normalizeGrade(body.student_class || body.studentClass || "VI");
+      const subject = clean(body.subject || "General", 80);
+      const title = clean(body.title, 200);
+      const rawFileUrl = clean(body.file_url || body.fileUrl, 600);
+      const file_url = rawFileUrl ? safeExternalHttpUrl(rawFileUrl) : "";
+      const content = clean(body.content, 5000);
+
+      if (!student_class) return res.status(400).json({ error: "Invalid class selected (VI to X required)." });
+      if (rawFileUrl && !file_url) return res.status(400).json({ error: "File URL must be a valid public http(s) link." });
       if (!title) return res.status(400).json({ error: "Note title is required." });
 
       const wr = await sbWriteSchemaSafe("study_notes", "POST", { student_class, subject, title, file_url, content });
@@ -365,59 +360,62 @@ module.exports = async function handler(req, res) {
 
     const matchDelNote = route.match(/^notes\/([^/]+)$/);
     if (matchDelNote && method === "DELETE") {
-      const id = encodeURIComponent(matchDelNote[1]);
+      const id = Number(matchDelNote[1]);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: "Invalid note ID." });
       const r = await sbQuery(`study_notes?id=eq.${id}`, { method: "DELETE" });
       if (!r.ok) return res.status(400).json({ error: "Failed to delete note." });
       return res.status(200).json({ success: true });
     }
 
     if (route === "announcements" && method === "POST") {
-      const title = String(body.title || "").trim();
-      const message = String(body.message || "").trim();
+      const title = clean(body.title, 180);
+      const message = clean(body.message, 1000);
       const type = ["general", "urgent", "exam", "holiday", "live"].includes(body.type) ? body.type : "general";
-      if (!title || !message) return res.status(400).json({ error: "Title and message are required." });
-
+      if (!title || !message) return res.status(400).json({ error: "Notice title and message are required." });
       const wr = await sbWriteSchemaSafe("announcements", "POST", { title, message, type, is_active: true });
       if (!wr.ok) return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to publish announcement." });
       return res.status(201).json({ success: true });
     }
 
     if (route === "alerts" && method === "GET") {
-      let minAgeHours = 24;
-      try {
-        const parsedUrl = new URL(req.url || "/", "http://localhost");
-        const hParam = parsedUrl.searchParams.get("hours");
-        if (hParam !== null && hParam !== "") minAgeHours = Number(hParam);
-      } catch (_) {}
-      const summary = await runIncompleteClassCheck({ dryRun: true, minAgeHours });
-      return res.status(200).json(summary);
+      const hours = urlObj.searchParams.has("hours")
+        ? Math.max(0, Math.min(720, Number(urlObj.searchParams.get("hours")) || 24))
+        : 24;
+      const summary = await runIncompleteClassCheck({ dryRun: true, minAgeHours: hours });
+      return res.status(200).json({ success: true, ...summary });
     }
 
     if (route === "alerts/run" && method === "POST") {
-      const minAgeHours = body.minAgeHours !== undefined ? Number(body.minAgeHours) : 24;
+      const minAgeHours = body.minAgeHours !== undefined
+        ? Math.max(0, Math.min(720, Number(body.minAgeHours) || 24))
+        : 24;
       const summary = await runIncompleteClassCheck({ dryRun: false, minAgeHours });
       return res.status(200).json({ success: true, ...summary });
     }
 
     if (route === "alerts/test" && method === "POST") {
-      const enrollmentId = String(body.enrollmentId || body.enrollment_id || "").trim();
-      const lessonId = Number(body.lessonId || body.lesson_id);
+      const enrollmentId = clean(body.enrollmentId || body.enrollment_id, 50).toUpperCase();
+      const lessonId = Number(body.lessonId || body.lesson_id) || 0;
       const alertType = body.alertType === "incomplete" ? "incomplete" : "not_viewed";
-      if (!enrollmentId) return res.status(400).json({ error: "Enrollment ID is required." });
-
-      const sRes = await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(enrollmentId)}&select=*`);
-      const students = (await sRes.json().catch(() => [])) || [];
-      if (!students.length) return res.status(404).json({ error: "Student not found." });
-      const student = students[0];
-      if (!student.parent_mobile) {
-        return res.status(400).json({ error: "This student has not added a Parent/Guardian mobile number yet." });
+      if (!isSafePathId(enrollmentId)) {
+        return res.status(400).json({ error: "Valid enrollment ID is required." });
       }
 
-      let lesson = { id: lessonId || 1, title: body.lessonTitle || "Pending Class Reminder", subject: body.subject || "Academic Class" };
+      const students = await sbSelect(`students?enrollment_id=eq.${encodeURIComponent(enrollmentId)}&limit=1&select=*`);
+      const student = students[0];
+      if (!student) return res.status(404).json({ error: "Student not found." });
+      if (!normalizeIndianMobile(student.parent_mobile)) {
+        return res.status(400).json({ error: "This student has not added a valid Parent/Guardian mobile number yet." });
+      }
+
+      let lesson = {
+        id: lessonId,
+        title: clean(body.lessonTitle, 150) || "Pending Class Reminder",
+        subject: clean(body.subject, 60) || "Class Reminder"
+      };
       if (lessonId) {
-        const lRes = await sbQuery(`lessons?id=eq.${lessonId}&select=*`);
-        const lRows = (await lRes.json().catch(() => [])) || [];
-        if (lRows[0]) lesson = lRows[0];
+        const lList = await sbSelect(`lessons?id=eq.${lessonId}&limit=1&select=*`).catch(() => []);
+        if (lList[0]) lesson = lList[0];
       }
 
       const dispatch = await dispatchStudentAndParentAlert({ student, lesson, alertType });
@@ -428,12 +426,12 @@ module.exports = async function handler(req, res) {
           student_mobile: dispatch.studentMobile,
           parent_mobile: dispatch.parentMobile,
           alert_type: alertType,
-          channel: dispatch.channel,
+          channel: dispatch.channel || "none",
           delivery_status: dispatch.deliveryStatus,
-          provider_summary: dispatch.summary,
-          sent_at: new Date().toISOString()
-        });
+          provider_summary: dispatch.summary
+        }).catch(() => null);
       }
+
       return res.status(200).json({ success: true, ...dispatch });
     }
 
@@ -442,31 +440,26 @@ module.exports = async function handler(req, res) {
     }
 
     if (route === "drive-config") {
-      const webhookUrl = process.env.GOOGLE_DRIVE_WEBHOOK_URL || DEFAULT_DRIVE_WEBHOOK;
+      const driveCfg = getDriveConfigFromEnv();
       if (method === "GET") {
         return res.status(200).json({
-          configured: Boolean(webhookUrl),
-          fullWebhookUrl: webhookUrl,
-          webhookUrl: `${webhookUrl.slice(0, 35)}...${webhookUrl.slice(-10)}`,
-          method: "Google Apps Script Serverless Relay"
+          configured: driveCfg.configured,
+          webhookConfigured: Boolean(driveCfg.webhookUrl),
+          secretConfigured: Boolean(driveCfg.secretKey),
+          webhookUrl: driveCfg.webhookUrl ? `${driveCfg.webhookUrl.slice(0, 35)}...${driveCfg.webhookUrl.slice(-8)}` : "",
+          method: driveCfg.configured ? "Google Apps Script Server Env Relay" : "Managed via Vercel Environment Variables"
         });
       }
       if (method === "POST") {
-        const nextUrl = String(body.webhookUrl || "").trim();
-        if (!nextUrl || !nextUrl.startsWith("https://script.google.com/")) {
-          return res.status(400).json({ error: "Invalid Google Apps Script Web App URL." });
-        }
-        return res.status(200).json({
-          success: true,
-          configured: true,
-          message: "Google Drive Webhook validated and saved in admin browser."
+        return res.status(400).json({
+          error: "For security, Drive Webhook URL & Secret Key cannot be modified from browser storage in production. Configure GOOGLE_DRIVE_WEBHOOK_URL and OAV_DRIVE_SECRET_KEY in Vercel Environment Variables."
         });
       }
     }
 
     return res.status(404).json({ error: `Admin endpoint not found: ${method} /api/admin/${route}` });
   } catch (err) {
-    console.error("[Vercel Admin API Error]:", err);
+    console.error("[Vercel Admin API Error]:", err.message);
     return res.status(500).json({ error: err.message || "Internal server error." });
   }
 };

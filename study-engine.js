@@ -221,11 +221,8 @@ window.studyEngine = (function () {
     async function checkAdminSession() {
         if (cachedAdminSession !== null) return cachedAdminSession;
         try {
-            const token = sessionStorage.getItem("oav_admin_token");
-            const headers = token ? { "Authorization": `Bearer ${token}` } : {};
             const res = await fetch(`${API_BASE}/api/admin/session`, {
-                credentials: "include",
-                headers
+                credentials: "include"
             });
             if (res.ok) {
                 const data = await res.json().catch(() => ({}));
@@ -403,7 +400,7 @@ window.studyEngine = (function () {
         if (existingProgress) existingProgress.remove();
 
         const totalRecorded = classLessons.filter(l => l.lesson_type !== 'live').length;
-        const doneCount = completedLessonIds.size;
+        const doneCount = classLessons.filter(l => l.lesson_type !== 'live' && completedLessonIds.has(l.id)).length;
         const progressPct = totalRecorded > 0 ? Math.min(100, Math.round((doneCount / totalRecorded) * 100)) : 0;
 
         const progressCard = document.createElement('div');
@@ -474,26 +471,20 @@ window.studyEngine = (function () {
         // STRICT DEVICE CHECK: Inspection / preview is ONLY active on the device where Admin Panel is unlocked
         const isAdminUnlocked = await checkAdminSession();
 
-        let sessionCheckResponded = false;
         try {
             const res = await fetch(`${API_BASE}/api/student/me`, { credentials: "include" });
             if (res.ok) {
-                sessionCheckResponded = true;
-                const data = await res.json();
-                if (data.authenticated && data.student && (data.student.status === 'active' || data.student.status === 'verified')) {
+                const data = await res.json().catch(() => null);
+                if (data && data.authenticated && data.student && (data.student.status === 'active' || data.student.status === 'verified')) {
                     currentStudent = data.student;
                 }
+            } else {
+                try {
+                    localStorage.removeItem('oav_current_student');
+                    localStorage.removeItem('oav_student_session');
+                } catch (_) { }
             }
         } catch (e) { }
-
-        if (!currentStudent && !sessionCheckResponded) {
-            try {
-                const saved = JSON.parse(localStorage.getItem('oav_current_student') || 'null');
-                if (saved && (saved.status === 'active' || saved.status === 'verified')) {
-                    currentStudent = saved;
-                }
-            } catch (e) { }
-        }
 
         const authSlot = document.getElementById('authNavSlot');
         const userPill = document.getElementById('userPill');
@@ -519,7 +510,7 @@ window.studyEngine = (function () {
                             cleanParentMob = fallbackMob;
                             currentStudent.parent_mobile = fallbackMob;
                         }
-                    } catch (_) {}
+                    } catch (_) { }
                 }
                 const validParent = Boolean(cleanParentMob && cleanParentMob !== sMob);
                 if (!validParent) {
@@ -635,7 +626,7 @@ window.studyEngine = (function () {
             if (window.OAV_SUPABASE) {
                 classLessons = await window.OAV_SUPABASE.getLessons(currentGrade);
             } else {
-                const res = await fetch(`${API_BASE}/api/lessons?class=${encodeURIComponent(currentGrade)}`);
+                const res = await fetch(`${API_BASE}/api/lessons?class=${encodeURIComponent(currentGrade)}`, { credentials: "include" });
                 if (res.ok) {
                     const data = await res.json();
                     classLessons = Array.isArray(data) ? data : (data.lessons || []);
@@ -652,7 +643,7 @@ window.studyEngine = (function () {
             if (window.OAV_SUPABASE) {
                 classNotes = await window.OAV_SUPABASE.getStudyNotes(currentGrade);
             } else {
-                const res = await fetch(`${API_BASE}/api/notes?class=${encodeURIComponent(currentGrade)}`);
+                const res = await fetch(`${API_BASE}/api/notes?class=${encodeURIComponent(currentGrade)}`, { credentials: "include" });
                 if (res.ok) {
                     const data = await res.json();
                     classNotes = Array.isArray(data) ? data : (data.notes || []);
@@ -672,8 +663,7 @@ window.studyEngine = (function () {
                 completedLessonIds = new Set(data.completed_lesson_ids || []);
             }
         } catch (e) {
-            const localDone = JSON.parse(localStorage.getItem(`oav_done_${currentGrade}`) || '[]');
-            completedLessonIds = new Set(localDone);
+            completedLessonIds = new Set();
         }
     }
 
@@ -1363,8 +1353,8 @@ window.studyEngine = (function () {
                 keepalive: true,
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ lessonId: Number(id) || id, status: "viewed" })
-            }).catch(() => {});
-        } catch (_) {}
+            }).catch(() => { });
+        } catch (_) { }
         // Open dedicated YouTube-style watch page for this lesson
         window.location.href = `watch.html?id=${encodeURIComponent(id)}&class=${encodeURIComponent(currentGrade)}`;
     }
@@ -1652,6 +1642,10 @@ window.studyEngine = (function () {
 
     function openPrintableNotes() {
         const win = window.open('', '_blank');
+        if (!win) {
+            alert('Please allow pop-ups in your browser to open printable notes.');
+            return;
+        }
         win.document.write(`
             <!DOCTYPE html>
             <html>

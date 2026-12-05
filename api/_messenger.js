@@ -162,11 +162,11 @@ async function sendPhoneMessage({ phone, text, student, lesson }) {
 }
 
 async function sendEmailBackupAlert({ student, lesson, alertType, parentMobile }) {
-  if (!transporter || !student.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(student.email).trim())) {
+  if (!SMTP_USER || !process.env.SMTP_PASS || !student.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(student.email).trim())) {
     return { sent: false, reason: "Email transport or student email unavailable" };
   }
   const statusLabel = alertType === "not_viewed" ? "Not Opened Yet" : "Started But Not Completed";
-  const subject = `[OAV Mantra Alert] Class ${student.student_class} Lesson Pending: ${lesson.title}`;
+  const subject = `[OAV Mantra Alert] Class ${student.student_class} Lesson Pending: ${String(lesson.title || "").replace(/[\r\n\0]+/g, " ")}`;
   const html = wrapEmailLayout({
     badgeText: alertType === "not_viewed" ? "MISSED CLASS REMINDER" : "INCOMPLETE LESSON REMINDER",
     badgeColor: "#dc2626",
@@ -196,7 +196,7 @@ async function sendEmailBackupAlert({ student, lesson, alertType, parentMobile }
   try {
     await transporter.sendMail({
       from: `"OAV Mantra Attendance" <${SMTP_USER}>`,
-      to: String(student.email).trim(),
+      to: String(student.email).replace(/[\r\n\0]+/g, "").trim(),
       subject,
       html
     });
@@ -259,17 +259,23 @@ async function dispatchStudentAndParentAlert({ student, lesson, alertType }) {
  * for active students who have a verified parent number, avoiding duplicate alerts.
  */
 async function runIncompleteClassCheck({ dryRun = false, minAgeHours = 24 } = {}) {
-  const [sRes, lRes, pRes, logRes] = await Promise.all([
+  const [sRes, lRes, pRes, logRes, dedupRes] = await Promise.all([
     sbQuery("students?status=in.(active,verified)&select=*"),
     sbQuery("lessons?order=id.desc&select=*"),
     sbQuery("lesson_progress?select=*"),
-    sbQuery("class_alert_logs?order=id.desc&limit=250&select=*")
+    sbQuery("class_alert_logs?order=id.desc&limit=100&select=*"),
+    sbQuery("class_alert_logs?order=id.desc&limit=5000&select=enrollment_id,lesson_id,alert_type")
   ]);
+
+  if (!sRes.ok) throw new Error(`Failed to fetch students for alert check (HTTP ${sRes.status}).`);
+  if (!lRes.ok) throw new Error(`Failed to fetch lessons for alert check (HTTP ${lRes.status}).`);
+  if (!pRes.ok) throw new Error(`Failed to fetch lesson progress for alert check (HTTP ${pRes.status}).`);
 
   const students = (await sRes.json().catch(() => [])) || [];
   const lessons = (await lRes.json().catch(() => [])) || [];
   const progressRows = (await pRes.json().catch(() => [])) || [];
   const existingLogs = logRes.ok ? ((await logRes.json().catch(() => [])) || []) : [];
+  const dedupLogs = dedupRes.ok ? ((await dedupRes.json().catch(() => [])) || []) : existingLogs;
 
   const logsTableReady = logRes.ok;
   const hasParentColumn = students.length === 0 || Object.prototype.hasOwnProperty.call(students[0], "parent_mobile");
@@ -281,9 +287,9 @@ async function runIncompleteClassCheck({ dryRun = false, minAgeHours = 24 } = {}
     progressMap.set(key, row);
   }
 
-  // Deduplication set: `${enrollment_id}:${lesson_id}:${alert_type}`
+  // Deduplication set over up to 5000 sent keys: `${enrollment_id}:${lesson_id}:${alert_type}`
   const sentSet = new Set();
-  for (const log of existingLogs) {
+  for (const log of dedupLogs) {
     const key = `${String(log.enrollment_id).trim().toUpperCase()}:${log.lesson_id}:${log.alert_type}`;
     sentSet.add(key);
   }

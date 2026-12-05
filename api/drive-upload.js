@@ -1,54 +1,107 @@
+"use strict";
+
+const {
+  applySecurityHeaders,
+  enforceRateLimit,
+  isAdminRequest,
+  readStudentSessionToken,
+  parseJsonBody,
+  clean,
+  normalizeEnrollmentId,
+  normalizeGrade,
+  validateImagePayload,
+  getDriveConfigFromEnv,
+  uploadToConfiguredDrive
+} = require("./_security");
+const { sbSelect } = require("./_supabase");
+
 module.exports = async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
-  }
-
+  applySecurityHeaders(req, res);
+  if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") {
-    return res.status(405).json({ error: "Method not allowed" });
+    return res.status(405).json({ error: "Method not allowed. Use POST." });
+  }
+  if (!enforceRateLimit(req, res, "drive_upload", 20)) return;
+
+  // Require either an authenticated admin OR an active authenticated student
+  const adminOk = isAdminRequest(req);
+  let student = null;
+  if (!adminOk) {
+    const token = readStudentSessionToken(req);
+    if (token) {
+      const rows = await sbSelect(
+        `students?enrollment_id=eq.${encodeURIComponent(token.enrollmentId)}&limit=1&select=enrollment_id,full_name,student_class,status`
+      ).catch(() => []);
+      if (rows[0] && (rows[0].status === "active" || rows[0].status === "verified")) {
+        student = rows[0];
+      }
+    }
   }
 
-  try {
-    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
-    const targetUrl = body.webhookUrl || process.env.GOOGLE_DRIVE_WEBHOOK_URL || "https://script.google.com/macros/s/AKfycbyi9sbhUiJSupYRo-KfXC5XDOwbO3Jt9rEQ2baq53K6c5wtYoDwCPs8OpXmJ88gwTuVKQ/exec";
-    if (!targetUrl || !targetUrl.startsWith("https://script.google.com/")) {
-      return res.status(400).json({ error: "Invalid or missing Google Apps Script Web App URL." });
-    }
+  if (!adminOk && !student) {
+    return res.status(401).json({ error: "Authentication required to upload files to Google Drive." });
+  }
 
-    const payload = {
-      secretKey: body.secretKey || process.env.OAV_DRIVE_SECRET_KEY || "oav_mantra_vault_secure_2026_9971",
-      action: body.action || "upload_photo",
-      folderType: body.folderType || "photos",
-      base64Data: body.base64Data || body.photoData || body.screenshotData,
-      fileName: body.fileName,
-      studentName: body.studentName,
-      enrollmentId: body.enrollmentId,
-      studentClass: body.studentClass,
-      transactionId: body.transactionId,
-      amount: body.amount,
-      paymentDate: body.paymentDate,
-      description: body.description
-    };
-
-    const gRes = await fetch(targetUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+  const driveCfg = getDriveConfigFromEnv();
+  if (!driveCfg.configured) {
+    return res.status(503).json({
+      success: false,
+      error: "Google Drive server webhook and secret key are not configured in environment variables."
     });
-
-    const data = await gRes.json().catch(() => ({}));
-    if (!gRes.ok || !data.success) {
-      return res.status(gRes.status >= 200 && gRes.status < 500 ? 400 : 500).json(
-        data.error ? data : { error: `Google Drive upload failed with status ${gRes.status}` }
-      );
-    }
-
-    return res.status(200).json(data);
-  } catch (err) {
-    return res.status(500).json({ error: err.message || "Failed to relay upload to Google Drive" });
   }
-};
 
+  const body = parseJsonBody(req);
+  if (body === null) {
+    return res.status(400).json({ error: "Invalid JSON request body." });
+  }
+
+  const rawData = typeof body.base64Data === "string" ? body.base64Data : (typeof body.photo === "string" ? body.photo : "");
+  const validated = validateImagePayload(rawData, 5 * 1024 * 1024);
+  if (!validated.valid) {
+    return res.status(400).json({ success: false, error: validated.error });
+  }
+
+  const folderType = body.folderType === "payments" ? "payments" : "photos";
+  const action = folderType === "payments" ? "upload_payment" : "upload_photo";
+  const enrollmentId = student
+    ? student.enrollment_id
+    : (normalizeEnrollmentId(body.enrollmentId || body.enrollment_id) || "ADMIN-UPLOAD");
+  const studentName = student ? clean(student.full_name, 80) : clean(body.studentName || "Admin Upload", 80);
+  const studentClass = student ? normalizeGrade(student.student_class) : (normalizeGrade(body.studentClass) || "VI");
+
+  const safeId = enrollmentId.replace(/[^A-Za-z0-9_-]/g, "_");
+  const safeName = studentName.replace(/[^A-Za-z0-9_-]/g, "_");
+  const defaultFileName = folderType === "payments"
+    ? `PAYMENT_${safeId}_${safeName}.${validated.ext}`
+    : `PHOTO_${safeId}_${safeName}_Class_${studentClass}.${validated.ext}`;
+
+  const result = await uploadToConfiguredDrive({
+    action,
+    folderType,
+    mimeType: validated.mimeType,
+    fileName: clean(body.fileName, 100).replace(/[^A-Za-z0-9._-]/g, "_") || defaultFileName,
+    base64Data: validated.dataUrl,
+    studentName,
+    enrollmentId,
+    studentClass,
+    transactionId: clean(body.transactionId, 60),
+    description: clean(body.description, 250)
+  });
+
+  if (!result.ok) {
+    return res.status(502).json({
+      success: false,
+      error: result.error || "Google Drive upload failed."
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    fileId: result.fileId,
+    fileName: result.fileName,
+    fileUrl: result.fileUrl,
+    webViewLink: result.webViewLink,
+    directUrl: result.directUrl,
+    embedUrl: result.embedUrl
+  });
+};

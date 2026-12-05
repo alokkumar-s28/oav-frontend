@@ -1,4 +1,4 @@
-(function() {
+(function () {
     "use strict";
 
     const API_BASE = (function () {
@@ -8,7 +8,9 @@
         return '';
     })();
     const urlParams = new URLSearchParams(window.location.search);
-    const targetGrade = (urlParams.get("class") || "VI").toUpperCase();
+    const gradeAliasMap = { "6": "VI", "7": "VII", "8": "VIII", "9": "IX", "10": "X", VI: "VI", VII: "VII", VIII: "VIII", IX: "IX", X: "X" };
+    const rawGradeParam = String(urlParams.get("class") || "VI").trim().toUpperCase().replace(/^CLASS\s*/i, "");
+    const targetGrade = gradeAliasMap[rawGradeParam] || "VI";
     let currentLessonId = parseInt(urlParams.get("id"), 10) || null;
 
     let classLessons = [];
@@ -169,9 +171,9 @@
         const isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent) || window.innerWidth <= 768;
 
         if (isFs && isMobile && screen.orientation && typeof screen.orientation.lock === 'function') {
-            screen.orientation.lock('landscape').catch(() => {});
+            screen.orientation.lock('landscape').catch(() => { });
         } else if (!isFs && screen.orientation && typeof screen.orientation.unlock === 'function') {
-            try { screen.orientation.unlock(); } catch(e) {}
+            try { screen.orientation.unlock(); } catch (e) { }
         }
     }
 
@@ -179,7 +181,7 @@
         document.addEventListener(evt, handleFullscreenRotation);
     });
 
-    
+
     // Sticky Video Player on Scroll handler
     function setupStickyScroll() {
         const playerWrapper = document.getElementById("watchPlayerStickyWrapper") || document.querySelector(".watch-player-wrapper");
@@ -231,11 +233,8 @@
     async function checkAdminSession() {
         if (cachedAdminSession !== null) return cachedAdminSession;
         try {
-            const token = sessionStorage.getItem("oav_admin_token");
-            const headers = token ? { "Authorization": `Bearer ${token}` } : {};
             const res = await fetch(`${API_BASE}/api/admin/session`, {
-                credentials: "include",
-                headers
+                credentials: "include"
             });
             if (res.ok) {
                 const data = await res.json().catch(() => ({}));
@@ -259,26 +258,20 @@
         }
 
         let student = null;
-        let sessionCheckResponded = false;
         try {
             const res = await fetch(`${API_BASE}/api/student/me`, { credentials: "include" });
             if (res.ok) {
-                sessionCheckResponded = true;
-                const data = await res.json();
+                const data = await res.json().catch(() => null);
                 if (data && data.authenticated && data.student) {
                     student = data.student;
                 }
+            } else {
+                try {
+                    localStorage.removeItem("oav_current_student");
+                    localStorage.removeItem("oav_student_session");
+                } catch (_) { }
             }
-        } catch (e) {}
-
-        if (!student && !sessionCheckResponded) {
-            try {
-                const saved = JSON.parse(localStorage.getItem('oav_current_student') || 'null');
-                if (saved && (saved.status === 'active' || saved.status === 'verified')) {
-                    student = saved;
-                }
-            } catch (e) {}
-        }
+        } catch (e) { }
 
         if (!student) {
             return { allowed: false, reason: "not_logged_in" };
@@ -307,7 +300,7 @@
                     pDigits = fallbackMob;
                     student.parent_mobile = fallbackMob;
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
         if (!pDigits || pDigits === cleanSMob) {
             return { allowed: false, reason: "missing_parent_mobile", student };
@@ -438,13 +431,13 @@
             if (window.OAV_SUPABASE) {
                 classLessons = await window.OAV_SUPABASE.getLessons(targetGrade);
             } else {
-                const res = await fetch(`${API_BASE}/api/lessons?class=${encodeURIComponent(targetGrade)}`);
+                const res = await fetch(`${API_BASE}/api/lessons?class=${encodeURIComponent(targetGrade)}`, { credentials: "include" });
                 if (res.ok) {
                     const data = await res.json();
                     classLessons = Array.isArray(data) ? data : (data.lessons || []);
                 }
             }
-        } catch(e) {
+        } catch (e) {
             console.warn("Could not fetch lessons:", e);
             classLessons = [];
         }
@@ -457,13 +450,13 @@
             } else if (window.OAV_SUPABASE && typeof window.OAV_SUPABASE.getNotes === 'function') {
                 classNotes = await window.OAV_SUPABASE.getNotes(targetGrade);
             } else {
-                const res = await fetch(`${API_BASE}/api/notes?class=${encodeURIComponent(targetGrade)}`);
+                const res = await fetch(`${API_BASE}/api/notes?class=${encodeURIComponent(targetGrade)}`, { credentials: "include" });
                 if (res.ok) {
                     const data = await res.json();
                     classNotes = Array.isArray(data) ? data : (data.notes || data.materials || []);
                 }
             }
-        } catch(e) {
+        } catch (e) {
             console.warn("Could not load study notes:", e);
             classNotes = [];
         }
@@ -476,9 +469,8 @@
                 const data = await res.json();
                 completedLessonIds = new Set(data.completed_lesson_ids || []);
             }
-        } catch(e) {
-            const localDone = JSON.parse(localStorage.getItem(`oav_done_${targetGrade}`) || '[]');
-            completedLessonIds = new Set(localDone);
+        } catch (e) {
+            completedLessonIds = new Set();
         }
     }
 
@@ -497,8 +489,8 @@
                     keepalive: true,
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ lessonId: Number(lesson.id) || lesson.id, status: "viewed" })
-                }).catch(() => {});
-            } catch (_) {}
+                }).catch(() => { });
+            } catch (_) { }
         }
 
         // Update URL query string without reloading page
@@ -523,7 +515,7 @@
         // Generate embed
         let rawUrl = (lesson.video_url || '').trim();
         const srcMatch = rawUrl.match(/src=["']([^"']+)["']/i);
-        let cleanUrl = srcMatch && srcMatch[1] ? srcMatch[1].trim() : rawUrl;
+        let cleanUrl = safeHttpUrl(srcMatch && srcMatch[1] ? srcMatch[1].trim() : rawUrl);
 
         const ytId = extractYouTubeId(cleanUrl);
         const isDirectVideo = /\.(mp4|webm|ogg|mov)($|\?)/i.test(cleanUrl);
@@ -531,7 +523,14 @@
 
         const viewport = document.getElementById("watchViewport");
 
-        if (isMeeting) {
+        if (!cleanUrl && !ytId) {
+            viewport.innerHTML = `
+                <div class="watch-loading-spinner">
+                    <i class="fas fa-exclamation-triangle" style="font-size:2.5rem; color:#f59e0b;"></i>
+                    <span>Video link unavailable or blocked for security.</span>
+                </div>
+            `;
+        } else if (isMeeting) {
             viewport.innerHTML = `
                 <div style="position:absolute; top:0; left:0; width:100%; height:100%; background:#0f172a; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; color:#fff;">
                     <i class="fas fa-video" style="font-size:3.5rem; color:#dc2626; margin-bottom:16px;"></i>
@@ -546,10 +545,10 @@
             viewport.innerHTML = `<video id="activePlayerVideo" src="${escapeHtml(cleanUrl)}" controls autoplay playsinline style="position:absolute; top:0; left:0; width:100%; height:100%; background:#000;"></video>`;
         } else if (ytId) {
             // Unobstructed YouTube embed with fs=1, enablejsapi=1
-            const embedUrl = `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1&fs=1&enablejsapi=1`;
+            const embedUrl = `https://www.youtube.com/embed/${encodeURIComponent(ytId)}?autoplay=1&rel=0&playsinline=1&fs=1&enablejsapi=1`;
             viewport.innerHTML = `<iframe id="videoFrame" src="${escapeHtml(embedUrl)}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
         } else {
-            viewport.innerHTML = `<iframe id="videoFrame" src="${escapeHtml(cleanUrl)}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+            viewport.innerHTML = `<iframe id="videoFrame" src="${escapeHtml(cleanUrl)}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
         }
 
         // Highlight active card in playlist
@@ -626,7 +625,7 @@
                     }, 1200);
                 }
             }
-        } catch(e) {
+        } catch (e) {
             // Local fallback
             if (newStatus) completedLessonIds.add(id);
             else completedLessonIds.delete(id);
@@ -713,7 +712,7 @@
             navigator.share({
                 title: document.title,
                 url: window.location.href
-            }).catch(() => {});
+            }).catch(() => { });
         } else {
             navigator.clipboard.writeText(window.location.href).then(() => {
                 alert("Video link copied to clipboard!");
@@ -833,10 +832,18 @@
         });
 
         chipsContainer.innerHTML = subjects.map(sub => `
-            <button type="button" class="watch-chip ${activeSubject.toLowerCase() === sub.toLowerCase() ? 'active' : ''}" onclick="window.watchPlayer.setSubject('${escapeHtml(sub)}')">
+            <button type="button" class="watch-chip ${activeSubject.toLowerCase() === sub.toLowerCase() ? 'active' : ''}" data-subject="${escapeHtml(sub)}">
                 ${sub === 'All' ? '<i class="fas fa-star" style="color:#f59e0b; margin-right:4px;"></i> All' : escapeHtml(sub)}
             </button>
         `).join('');
+
+        if (!chipsContainer.dataset.bound) {
+            chipsContainer.dataset.bound = "1";
+            chipsContainer.addEventListener("click", (e) => {
+                const chip = e.target.closest(".watch-chip[data-subject]");
+                if (chip) setSubject(chip.getAttribute("data-subject") || "All");
+            });
+        }
     }
 
     function setSubject(sub) {

@@ -23,49 +23,17 @@ const classPageMap = {
     X: "study-X.html"
 };
 
-// Official Student Roll Number Registry
-const ENROLLMENT_ROLL_MAP = {
-    "OAV-615491-TO96": "01",
-    "OAV-699191-TSUP": "02",
-    "OAV-512545-LJ7A": "03",
-    "OAV-218090-U740": "04",
-    "OAV-374592-88KA": "05",
-    "OAV-104940-GD46": "06",
-    "OAV-243298-UH9P": "07",
-    "OAV-171129-PS3Q": "08",
-    "OAV-421505-OUVS": "09",
-    "OAV-727490-S3SJ": "10",
-    "OAV-783213-TZTQ": "11",
-    "OAV-726311-2C0R": "12",
-    "OAV-905222-6JKY": "13",
-    "OAV-056313-4OWX": "14",
-    "OAV-212980-GDFK": "15",
-    "OAV-420919-ZQPI": "16",
-    "OAV-234552-HH0C": "17",
-    "OAV-090507-K0AM": "18",
-    "OAV-934626-MYFU": "19",
-    "OAV-702404-ZD73": "20",
-    "OAV-820657-4HAP": "21",
-    "OAV-397651-KLLU": "22",
-    "OAV-404602-4JBQ": "23",
-    "OAV-434496-6TBM": "24",
-    "OAV-301029-DI5B": "25",
-    "OAV-559111-PN6D": "26",
-    "OAV-274684-R8T6": "27",
-    "OAV-835588-XHML": "28",
-    "OAV-416435-FFTX": "29",
-    "OAV-413472-U76T": "30",
-    "OAV-588563-GPKI": "31",
-    "OAV-223455-QT71": "32"
-};
+function normalizeGrade(raw) {
+    const s = String(raw || "").trim().toUpperCase().replace(/^CLASS\s*/i, "");
+    const map = { "6": "VI", "7": "VII", "8": "VIII", "9": "IX", "10": "X", VI: "VI", VII: "VII", VIII: "VIII", IX: "IX", X: "X" };
+    return map[s] || "VI";
+}
 
 function getStudentRollNo(student) {
     if (!student) return "—";
     if (student.roll_no) return String(student.roll_no).padStart(2, "0");
-    const rawId = String(student.enrollment_id || "").trim().toUpperCase();
-    if (ENROLLMENT_ROLL_MAP[rawId]) return ENROLLMENT_ROLL_MAP[rawId];
     const numId = Number(student.id);
-    if (numId && !isNaN(numId)) return String(numId <= 32 ? numId + 32 : numId).padStart(2, "0");
+    if (Number.isFinite(numId) && numId > 0) return String(numId <= 32 ? numId + 32 : numId).padStart(2, "0");
     return "01";
 }
 
@@ -132,7 +100,7 @@ function syncStudentLocalStorage() {
                 localStorage.setItem(key, JSON.stringify(parsed));
             }
         }
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function applyParentGateUI(shouldPrompt = false) {
@@ -449,35 +417,28 @@ async function loadDashboardData() {
     try {
         const res = await fetch(`${API_BASE}/api/dashboard`, { credentials: "include" });
         if (res.ok) {
-            data = await res.json();
-            if (data.student && data.student.status !== 'active' && data.student.status !== 'verified') {
+            data = await res.json().catch(() => null);
+            if (data && data.student && data.student.status !== 'active' && data.student.status !== 'verified') {
                 localStorage.removeItem('oav_current_student');
                 localStorage.removeItem('oav_student_session');
                 const statusParam = data.student.status === 'rejected' ? 'rejected' : (data.student.status === 'suspended' ? 'suspended' : 'review');
                 window.location.replace(`login.html?status=${statusParam}`);
                 return;
             }
-        } else if (res.status === 401 || res.status === 403) {
+        } else {
             localStorage.removeItem('oav_current_student');
             localStorage.removeItem('oav_student_session');
             window.location.replace("login.html");
             return;
         }
     } catch (netErr) {
-        console.info("Checking local student session...", netErr.message);
+        window.location.replace("login.html");
+        return;
     }
 
     if (!data || !data.student) {
-        const localStudent = JSON.parse(localStorage.getItem('oav_current_student') || 'null');
-        if (!localStudent || (localStudent.status !== 'active' && localStudent.status !== 'verified')) {
-            window.location.replace("login.html");
-            return;
-        }
-        data = {
-            student: localStudent,
-            payments: JSON.parse(localStorage.getItem('oav_payments') || '[]'),
-            courses: []
-        };
+        window.location.replace("login.html");
+        return;
     }
 
     const defaultSubjects = [
@@ -510,7 +471,7 @@ async function loadDashboardData() {
                 if (candidateName && !currentStudent.parent_name) currentStudent.parent_name = candidateName;
                 syncStudentLocalStorage();
             }
-        } catch (_) {}
+        } catch (_) { }
     } else {
         syncStudentLocalStorage();
     }
@@ -539,11 +500,12 @@ async function loadDashboardData() {
 
 
     // Study Room CTA
-    const studyUrl = classPageMap[currentStudent.student_class] || "study-VI.html";
+    const normalizedGrade = normalizeGrade(currentStudent.student_class);
+    const studyUrl = classPageMap[normalizedGrade] || "study-VI.html";
     const studyBtn = document.getElementById("openStudyRoomBtn");
     if (studyBtn) {
         studyBtn.href = studyUrl;
-        studyBtn.innerHTML = `<i class="fas fa-play-circle"></i> Open Class ${currentStudent.student_class} Study Room`;
+        studyBtn.innerHTML = `<i class="fas fa-play-circle"></i> Open Class ${escapeHtml(normalizedGrade)} Study Room`;
     }
     applyParentGateUI(false);
 
@@ -613,9 +575,8 @@ async function loadProgressData() {
             document.getElementById("progressBarFill").style.width = `${percent}%`;
             document.getElementById("lessonsCompletedCount").textContent = completed;
             document.getElementById("quizzesTakenCount").textContent = quizzes;
-
-            await loadPendingClassesForDashboard();
         }
+        await loadPendingClassesForDashboard();
         applyParentGateUI(false);
     } catch (e) {
         console.warn("Could not load progress stats:", e);
@@ -648,12 +609,14 @@ async function loadAnnouncements() {
 
 function formatDriveImageUrl(url) {
     if (!url || typeof url !== "string") return "";
-    if (url.startsWith("data:image/") || url.startsWith("blob:")) return url;
-    const driveMatch = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    const trimmed = url.trim();
+    if (trimmed.startsWith("data:image/") && !trimmed.toLowerCase().startsWith("data:image/svg")) return trimmed;
+    if (trimmed.startsWith("blob:")) return trimmed;
+    const driveMatch = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/) || trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
     if (driveMatch && driveMatch[1]) {
-        return `https://lh3.googleusercontent.com/d/${driveMatch[1]}`;
+        return `https://lh3.googleusercontent.com/d/${encodeURIComponent(driveMatch[1])}`;
     }
-    return url;
+    return /^https?:\/\//i.test(trimmed) || trimmed.startsWith("/") ? trimmed : "";
 }
 
 function renderStudentPhoto(rawPhotoData) {
@@ -662,9 +625,10 @@ function renderStudentPhoto(rawPhotoData) {
     const photoImg = document.getElementById("idCardPhotoImg");
     const photoIcon = document.getElementById("idCardPhotoIcon");
 
-    if (photoData && (photoData.startsWith("data:image/") || photoData.startsWith("http") || photoData.startsWith("/"))) {
+    const isSafeDataImg = photoData.startsWith("data:image/") && !photoData.toLowerCase().startsWith("data:image/svg");
+    if (photoData && (isSafeDataImg || /^https?:\/\//i.test(photoData) || photoData.startsWith("/"))) {
         if (avatarEl) {
-            avatarEl.innerHTML = `<img src="${photoData}" alt="Profile" style="width:100%; height:100%; border-radius:50%; object-fit:cover; display:block;">`;
+            avatarEl.innerHTML = `<img src="${escapeHtml(photoData)}" alt="Profile" style="width:100%; height:100%; border-radius:50%; object-fit:cover; display:block;">`;
         }
         if (photoImg) {
             photoImg.src = photoData;
@@ -729,7 +693,7 @@ function setupEventListeners() {
             const file = e.target.files && e.target.files[0];
             if (!file) return;
 
-            if (!file.type.startsWith("image/")) {
+            if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type.toLowerCase())) {
                 alert("Please select a valid image file (JPG, PNG, or WebP).");
                 return;
             }
@@ -738,92 +702,42 @@ function setupEventListeners() {
                 // High-definition, crystal-clear student photo (720px @ 92% quality)
                 const highQualityPhoto = await compressImage(file, 720, 0.92);
 
-                // Update UI preview immediately with ultra-crisp photo
-                renderStudentPhoto(highQualityPhoto);
-
-                // Immediately cache in localStorage so refresh never removes it
-                const enrollmentKey = String((currentStudent && currentStudent.enrollment_id) || "").trim().toUpperCase();
-                if (currentStudent) {
-                    currentStudent.photo = highQualityPhoto;
-                    if (enrollmentKey) {
-                        localStorage.setItem(`oav_student_photo_${enrollmentKey}`, highQualityPhoto);
-                    }
-                    localStorage.setItem("oav_current_student", JSON.stringify(currentStudent));
-                }
-
-                // Save to server and backup to Google Drive
-                let driveUploaded = false;
-                let uploadedDriveUrl = null;
-                const DEFAULT_DRIVE_WEBHOOK = "https://script.google.com/macros/s/AKfycbyi9sbhUiJSupYRo-KfXC5XDOwbO3Jt9rEQ2baq53K6c5wtYoDwCPs8OpXmJ88gwTuVKQ/exec";
-                const directWebhookUrl = localStorage.getItem("oav_drive_webhook_url") || window.OAV_DRIVE_WEBHOOK_URL || DEFAULT_DRIVE_WEBHOOK;
-                if (directWebhookUrl && directWebhookUrl.startsWith("https://script.google.com/")) {
-                    try {
-                        const secretKey = localStorage.getItem("oav_drive_secret_key") || window.OAV_DRIVE_SECRET_KEY || "oav_mantra_vault_secure_2026_9971";
-                        const drivePayload = {
-                            secretKey,
-                            action: "upload_photo",
-                            folderType: "photos",
-                            base64Data: highQualityPhoto,
-                            studentName: (currentStudent && currentStudent.full_name) || "Student",
-                            enrollmentId: enrollmentKey || "STUDENT",
-                            studentClass: (currentStudent && currentStudent.student_class) || "VI"
-                        };
-
-                        let driveData = null;
-                        // Try same-origin Vercel serverless relay first
-                        try {
-                            const vRes = await fetch("/api/drive-upload", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ webhookUrl: directWebhookUrl, ...drivePayload })
-                            });
-                            if (vRes.ok) driveData = await vRes.json().catch(() => null);
-                        } catch (e) { }
-
-                        // Fallback to direct fetch with text/plain (CORS simple request)
-                        if (!driveData || (!driveData.fileUrl && !driveData.webViewLink)) {
-                            const driveRes = await fetch(directWebhookUrl, {
-                                method: "POST",
-                                headers: { "Content-Type": "text/plain;charset=utf-8" },
-                                body: JSON.stringify(drivePayload)
-                            });
-                            driveData = await driveRes.json().catch(() => ({}));
-                        }
-
-                        if (driveData && (driveData.fileUrl || driveData.webViewLink)) {
-                            driveUploaded = true;
-                            uploadedDriveUrl = driveData.fileUrl || driveData.webViewLink;
-                            console.log("[Dashboard] Photo uploaded directly to Google Drive:", uploadedDriveUrl);
-                        }
-                    } catch (driveErr) {
-                        console.warn("[Dashboard] Direct Drive upload warning:", driveErr);
-                    }
-                }
-
                 const res = await fetch(`${API_BASE}/api/student/photo`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     credentials: "include",
                     body: JSON.stringify({
                         photo: highQualityPhoto,
-                        highResPhoto: highQualityPhoto,
-                        driveFileUrl: uploadedDriveUrl || undefined,
-                        enrollmentId: enrollmentKey || (currentStudent ? currentStudent.enrollment_id : "")
+                        highResPhoto: highQualityPhoto
                     })
                 });
 
                 const data = await res.json().catch(() => ({}));
-                if (data.driveUploaded || driveUploaded) {
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || "Could not upload photo to server.");
+                }
+
+                const savedPhoto = data.photo || highQualityPhoto;
+                renderStudentPhoto(savedPhoto);
+
+                const enrollmentKey = String((currentStudent && currentStudent.enrollment_id) || "").trim().toUpperCase();
+                if (currentStudent) {
+                    currentStudent.photo = savedPhoto;
+                    if (data.driveFileUrl) currentStudent.drive_photo_url = data.driveFileUrl;
+                    if (enrollmentKey) {
+                        localStorage.setItem(`oav_student_photo_${enrollmentKey}`, savedPhoto);
+                    }
+                    localStorage.setItem("oav_current_student", JSON.stringify(currentStudent));
+                }
+
+                if (data.driveUploaded) {
                     alert("✅ Photo uploaded to your ID Card and backed up to Google Drive successfully!");
-                } else if (res.ok && data.success) {
-                    alert("✅ Photo uploaded and saved to ID Card successfully!\n(Note: Connect Google Drive in Admin Panel to enable auto-backup)");
                 } else {
-                    console.info("Photo saved to local browser cache:", data.error);
-                    alert("✅ Photo uploaded and saved to ID Card successfully!\n(Note: Connect Google Drive in Admin Panel to enable auto-backup)");
+                    alert("✅ Photo uploaded and saved to your ID Card successfully!");
                 }
             } catch (err) {
                 console.error("Photo upload error:", err);
-                alert("Failed to process photo. Please try another image.");
+                alert("Failed to upload photo: " + (err.message || "Please try another image."));
             }
         });
     }
@@ -889,6 +803,10 @@ function printFeeReceipt() {
     if (!currentStudent) return;
     const payment = currentPayments[0] || {};
     const win = window.open("", "_blank");
+    if (!win) {
+        alert("Please allow pop-ups in your browser to print or download your fee receipt.");
+        return;
+    }
     win.document.write(`
         <!DOCTYPE html>
         <html>

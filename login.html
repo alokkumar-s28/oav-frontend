@@ -1,18 +1,19 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Student Portal Login - OAV Mantra</title>
-        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=5.1">
-        <link rel="shortcut icon" href="/favicon.ico?v=5.1">
-        <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=5.1">
-        <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png?v=5.1">
-        <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=5.1">
-        <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png?v=5.1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=5.1">
+    <link rel="shortcut icon" href="/favicon.ico?v=5.1">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=5.1">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png?v=5.1">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=5.1">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png?v=5.1">
     <link rel="apple-touch-icon" sizes="192x192" href="/apple-touch-icon.png?v=5.1">
     <link rel="manifest" href="/site.webmanifest?v=5.1">
-<link rel="canonical" href="https://oavmantra.vercel.app/login">
+    <link rel="canonical" href="https://oavmantra.vercel.app/login">
     <meta name="application-name" content="OAV Mantra">
     <meta name="apple-mobile-web-app-title" content="OAV Mantra">
     <meta name="theme-color" content="#1e3a8a">
@@ -45,7 +46,9 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="OAV3.CSS?v=8.1">
     <style>
@@ -98,7 +101,9 @@
         .login-wrapper::before {
             content: '';
             position: absolute;
-            top: 0; left: 0; right: 0;
+            top: 0;
+            left: 0;
+            right: 0;
             height: 4px;
             background: linear-gradient(90deg, #f59e0b, #38bdf8, #10b981);
         }
@@ -284,26 +289,50 @@
         }
 
         @keyframes slideUp {
-            from { opacity: 0; transform: translateY(20px); }
-            to { opacity: 1; transform: translateY(0); }
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
         @media (max-width: 480px) {
-            body { padding: 16px 12px; }
-            .login-wrapper { padding: 28px 20px; border-radius: 16px; }
-            .brand-header h1 { font-size: 1.45rem; }
-            .brand-header p { font-size: 0.88rem; }
-            .login-btn { padding: 13px; font-size: 0.98rem; }
+            body {
+                padding: 16px 12px;
+            }
+
+            .login-wrapper {
+                padding: 28px 20px;
+                border-radius: 16px;
+            }
+
+            .brand-header h1 {
+                font-size: 1.45rem;
+            }
+
+            .brand-header p {
+                font-size: 0.88rem;
+            }
+
+            .login-btn {
+                padding: 13px;
+                font-size: 0.98rem;
+            }
         }
     </style>
 </head>
+
 <body>
     <div class="login-konark-bg" aria-hidden="true">
         <img src="konark_chakra_clean.png" alt="">
     </div>
     <main class="login-wrapper">
         <a href="index.html" class="back-link"><i class="fas fa-arrow-left"></i> Back to Homepage</a>
-        
+
         <div class="brand-header">
             <img src="OAV LOGO.png?v=5.1" alt="OAV Mantra Logo">
             <h1>Student Portal Login</h1>
@@ -320,7 +349,8 @@
                 <label for="enrollmentId">Enrollment ID *</label>
                 <div class="input-with-icon">
                     <i class="fas fa-id-badge"></i>
-                    <input type="text" id="enrollmentId" placeholder="e.g. OAV-123456-ABCD" required autocomplete="username" autofocus>
+                    <input type="text" id="enrollmentId" placeholder="e.g. OAV-123456-ABCD" required
+                        autocomplete="username" autofocus>
                 </div>
             </div>
 
@@ -328,7 +358,8 @@
                 <label for="mobile">Registered Mobile Number *</label>
                 <div class="input-with-icon">
                     <i class="fas fa-phone"></i>
-                    <input type="tel" id="mobile" placeholder="Enter 10-digit mobile number" maxlength="15" required autocomplete="tel">
+                    <input type="tel" id="mobile" placeholder="Enter 10-digit mobile number" maxlength="15" required
+                        autocomplete="tel">
                 </div>
             </div>
 
@@ -340,20 +371,23 @@
         </form>
 
         <div class="login-trust-pills" aria-hidden="true">
-            <span class="login-trust-pill"><i class="fas fa-play-circle" style="color:#2563eb;"></i> Video Classes</span>
+            <span class="login-trust-pill"><i class="fas fa-play-circle" style="color:#2563eb;"></i> Video
+                Classes</span>
             <span class="login-trust-pill"><i class="fas fa-file-pdf" style="color:#10b981;"></i> PDF Notes</span>
-            <span class="login-trust-pill"><i class="fas fa-user-shield" style="color:#d97706;"></i> Parent Alerts</span>
+            <span class="login-trust-pill"><i class="fas fa-user-shield" style="color:#d97706;"></i> Parent
+                Alerts</span>
         </div>
 
         <div class="help-footer">
             <p>New to OAV Mantra? <a href="index.html#home">Enroll Now (₹500)</a></p>
-            <p style="margin-top: 6px; font-size: 0.85rem;">Need assistance? Call Helpline: <strong>+91 89175 31123</strong></p>
+            <p style="margin-top: 6px; font-size: 0.85rem;">Need assistance? Call Helpline: <strong>+91 89175
+                    31123</strong></p>
         </div>
     </main>
 
-    <script src="supabase-client.js?v=6.1"></script>
-    <script src="notification-service.js?v=5.0"></script>
-    <script src="login.js?v=5.0"></script>
+    <script src="supabase-client.js?v=7.0"></script>
+    <script src="notification-service.js?v=6.0"></script>
+    <script src="login.js?v=6.0"></script>
 </body>
-</html>
 
+</html>

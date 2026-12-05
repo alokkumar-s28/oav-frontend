@@ -1,43 +1,29 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>OAV Mantra</title>
-            <link rel="icon" type="image/x-icon" href="/favicon.ico?v=5.1">
-            <link rel="shortcut icon" href="/favicon.ico?v=5.1">
-            <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=5.1">
-            <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png?v=5.1">
-            <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=5.1">
-            <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png?v=5.1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=5.1">
+    <link rel="shortcut icon" href="/favicon.ico?v=5.1">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=5.1">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png?v=5.1">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=5.1">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png?v=5.1">
     <link rel="apple-touch-icon" sizes="192x192" href="/apple-touch-icon.png?v=5.1">
     <link rel="manifest" href="/site.webmanifest?v=5.1">
-<link rel="canonical" href="https://oavmantra.vercel.app/">
+    <link rel="canonical" href="https://oavmantra.vercel.app/">
     <meta name="application-name" content="OAV Mantra">
     <meta name="apple-mobile-web-app-title" content="OAV Mantra">
     <meta name="theme-color" content="#1e3a8a">
-    <meta name="description" content="OAV Mantra (oav mantra, oavmantra classes) is Odisha’s leading online learning portal for OAV & CBSE students (Classes 6-10). Access video classes, free study notes, chapter quizzes, and live classes.">
+    <meta name="description"
+        content="OAV Mantra (oav mantra, oavmantra classes) is Odisha’s leading online learning portal for OAV & CBSE students (Classes 6-10). Access video classes, free study notes, chapter quizzes, and live classes.">
     <meta name="google-site-verification" content="google59d93a00c9fd6b8a">
-    
-    <!-- Instant Auto-Launch: If student is logged in, automatically launch Dashboard on site open -->
-    <script>
-        (function() {
-            try {
-                var q = window.location.search;
-                if (q.indexOf('home=') === -1 && q.indexOf('stay=') === -1 && q.indexOf('noredirect=') === -1 && q.indexOf('preview=') === -1) {
-                    var saved = localStorage.getItem('oav_current_student') || localStorage.getItem('oav_student_session');
-                    if (saved) {
-                        var st = JSON.parse(saved);
-                        if (st && (st.status === 'active' || st.status === 'verified')) {
-                            window.location.replace('dashboard.html');
-                        }
-                    }
-                }
-            } catch(e) {}
-        })();
-    </script>
-        <script type="application/ld+json">
+
+    <!-- Authenticated Student Check runs via server cookie verification in OAV3.JS -->
+    <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "WebSite",
@@ -134,21 +120,26 @@
     </script>
     <meta property="og:site_name" content="OAV Mantra">
     <meta property="og:title" content="OAV Mantra">
-    <meta property="og:description" content="Quality education and conceptual mastery for Odisha Adarsha Vidyalaya students.">
+    <meta property="og:description"
+        content="Quality education and conceptual mastery for Odisha Adarsha Vidyalaya students.">
     <meta property="og:url" content="https://oavmantra.vercel.app/">
     <meta property="og:image" content="https://oavmantra.vercel.app/favicon-512x512.png?v=5.1">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:site" content="@oavmantra">
     <meta name="twitter:title" content="OAV Mantra">
-    <meta name="twitter:description" content="Odisha's leading online learning portal for OAV & CBSE students (Classes 6-10).">
+    <meta name="twitter:description"
+        content="Odisha's leading online learning portal for OAV & CBSE students (Classes 6-10).">
     <meta name="twitter:image" content="https://oavmantra.vercel.app/favicon-512x512.png?v=5.1">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Oriya:wght@700;800&family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Noto+Sans+Oriya:wght@700;800&family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="OAV3.CSS?v=8.1">
 </head>
+
 <body>
     <!-- Toast Notification Container -->
     <div id="toastContainer"></div>
@@ -163,11 +154,11 @@
                     <div class="logo-subtext">ACADEMIC CLASSES</div>
                 </div>
             </a>
-            
+
             <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle navigation menu">
                 <i class="fas fa-bars"></i>
             </button>
-            
+
             <nav id="mainNav">
                 <ul>
                     <li><a href="#home" class="active"><i class="fas fa-home"></i> Home</a></li>
@@ -175,7 +166,8 @@
                     <li><a href="#courses"><i class="fas fa-book-open"></i> Subjects</a></li>
                     <li><a href="#resources"><i class="fas fa-folder-open"></i> Resources</a></li>
                     <li><a href="#faq"><i class="fas fa-question-circle"></i> FAQ</a></li>
-                    <li id="authNavSlot"><a href="login.html" class="nav-cta"><i class="fas fa-user-graduate"></i> Student Login</a></li>
+                    <li id="authNavSlot"><a href="login.html" class="nav-cta"><i class="fas fa-user-graduate"></i>
+                            Student Login</a></li>
                 </ul>
             </nav>
         </div>
@@ -186,7 +178,8 @@
         <div class="container live-announcement-inner">
             <div class="live-announcement-left">
                 <span class="live-notice-badge"><span class="live-notice-dot"></span> Live Notice</span>
-                <span id="announcementText"><i class="fas fa-bell"></i> Loading latest notices & live class schedule...</span>
+                <span id="announcementText"><i class="fas fa-bell"></i> Loading latest notices & live class
+                    schedule...</span>
             </div>
             <a href="login.html" class="live-announcement-cta">Student Portal <i class="fas fa-arrow-right"></i></a>
         </div>
@@ -206,7 +199,8 @@
                     <div class="hero-blessing" id="jayjagannath"><span class="blessing-dot"></span> JAY JAGANNATH</div>
                 </div>
                 <h1 class="hero-main-title">OAV Mantra — <span>Smart Online Classes</span> &amp; Study Notes</h1>
-                <p>Structured chapter video lectures, PDF study notes, mastery quizzes, and automated parent attendance alerts tailored for Odisha Adarsha Vidyalaya &amp; CBSE scholars (Classes VI to X).</p>
+                <p>Structured chapter video lectures, PDF study notes, mastery quizzes, and automated parent attendance
+                    alerts tailored for Odisha Adarsha Vidyalaya &amp; CBSE scholars (Classes VI to X).</p>
                 <div class="hero-actions">
                     <button class="cta-button" id="getStartedBtn">
                         <i class="fas fa-user-plus"></i> Enroll Now (₹500)
@@ -232,21 +226,24 @@
                 </div>
                 <div class="showcase-features-list">
                     <div class="showcase-feat-item">
-                        <div class="showcase-feat-icon" style="background:rgba(59,130,246,0.18); color:#60a5fa;"><i class="fas fa-play-circle"></i></div>
+                        <div class="showcase-feat-icon" style="background:rgba(59,130,246,0.18); color:#60a5fa;"><i
+                                class="fas fa-play-circle"></i></div>
                         <div>
                             <strong>HD Chapter Video Classes</strong>
                             <span>YouTube-style cinema player &amp; playlists</span>
                         </div>
                     </div>
                     <div class="showcase-feat-item">
-                        <div class="showcase-feat-icon" style="background:rgba(16,185,129,0.18); color:#34d399;"><i class="fas fa-file-pdf"></i></div>
+                        <div class="showcase-feat-icon" style="background:rgba(16,185,129,0.18); color:#34d399;"><i
+                                class="fas fa-file-pdf"></i></div>
                         <div>
                             <strong>Revision Notes &amp; Mastery Quizzes</strong>
                             <span>Chapter PDF notes + instant quiz scoring</span>
                         </div>
                     </div>
                     <div class="showcase-feat-item">
-                        <div class="showcase-feat-icon" style="background:rgba(245,158,11,0.18); color:#fbbf24;"><i class="fas fa-user-shield"></i></div>
+                        <div class="showcase-feat-icon" style="background:rgba(245,158,11,0.18); color:#fbbf24;"><i
+                                class="fas fa-user-shield"></i></div>
                         <div>
                             <strong>Digital ID Card &amp; Parent Alerts</strong>
                             <span>Automated SMS/WhatsApp class updates</span>
@@ -288,7 +285,8 @@
             <div class="section-title">
                 <span class="section-tag">Targeted Learning</span>
                 <h2>Class-Wise Learning Portals</h2>
-                <p>Choose your grade level to preview CBSE & OAV curriculum modules, video lessons, and mock test schedules.</p>
+                <p>Choose your grade level to preview CBSE & OAV curriculum modules, video lessons, and mock test
+                    schedules.</p>
             </div>
 
             <div class="class-explorer-grid">
@@ -351,9 +349,10 @@
             <div class="section-title">
                 <span class="section-tag">Comprehensive Syllabus</span>
                 <h2>Our Academic Subjects</h2>
-                <p>Complete conceptual coverage for all subjects taught in Odisha Adarsha Vidyalaya and CBSE Board schools.</p>
+                <p>Complete conceptual coverage for all subjects taught in Odisha Adarsha Vidyalaya and CBSE Board
+                    schools.</p>
             </div>
-            
+
             <div class="courses-grid">
                 <!-- Science -->
                 <div class="course-card">
@@ -364,12 +363,14 @@
                     </div>
                     <div class="course-content">
                         <h3>General Science</h3>
-                        <p>Physics, Chemistry, and Biology taught with real-world experiments, diagrams, and chapter summaries.</p>
+                        <p>Physics, Chemistry, and Biology taught with real-world experiments, diagrams, and chapter
+                            summaries.</p>
                         <div class="course-meta">
                             <span><i class="fas fa-check-circle" style="color: #10b981;"></i> CBSE & OAV Aligned</span>
                             <span><i class="fas fa-layer-group"></i> VI - X</span>
                         </div>
-                        <button class="course-button subject-enroll-btn" data-subject="Science">Enroll in Science</button>
+                        <button class="course-button subject-enroll-btn" data-subject="Science">Enroll in
+                            Science</button>
                     </div>
                 </div>
 
@@ -382,12 +383,14 @@
                     </div>
                     <div class="course-content">
                         <h3>Mathematics</h3>
-                        <p>Step-by-step problem solving, algebra formulas, geometry proofs, and previous year board questions.</p>
+                        <p>Step-by-step problem solving, algebra formulas, geometry proofs, and previous year board
+                            questions.</p>
                         <div class="course-meta">
                             <span><i class="fas fa-check-circle" style="color: #10b981;"></i> Formula Sheets</span>
                             <span><i class="fas fa-layer-group"></i> VI - X</span>
                         </div>
-                        <button class="course-button subject-enroll-btn" data-subject="Mathematics">Enroll in Mathematics</button>
+                        <button class="course-button subject-enroll-btn" data-subject="Mathematics">Enroll in
+                            Mathematics</button>
                     </div>
                 </div>
 
@@ -405,7 +408,8 @@
                             <span><i class="fas fa-check-circle" style="color: #10b981;"></i> Map Work & Notes</span>
                             <span><i class="fas fa-layer-group"></i> VI - X</span>
                         </div>
-                        <button class="course-button subject-enroll-btn" data-subject="Social Studies">Enroll in Social Studies</button>
+                        <button class="course-button subject-enroll-btn" data-subject="Social Studies">Enroll in Social
+                            Studies</button>
                     </div>
                 </div>
 
@@ -418,25 +422,30 @@
                     </div>
                     <div class="course-content">
                         <h3>English Language & Lit</h3>
-                        <p>Comprehensive English grammar rules, reading comprehension, writing skills, and textbook analysis.</p>
+                        <p>Comprehensive English grammar rules, reading comprehension, writing skills, and textbook
+                            analysis.</p>
                         <div class="course-meta">
                             <span><i class="fas fa-check-circle" style="color: #10b981;"></i> Grammar & Essays</span>
                             <span><i class="fas fa-layer-group"></i> VI - X</span>
                         </div>
-                        <button class="course-button subject-enroll-btn" data-subject="English">Enroll in English</button>
+                        <button class="course-button subject-enroll-btn" data-subject="English">Enroll in
+                            English</button>
                     </div>
                 </div>
 
                 <!-- Odia Language -->
                 <div class="course-card">
                     <div class="course-image" style="background: linear-gradient(135deg, #fef2f2, #fee2e2);">
-                        <div class="subject-icon" style="color: #dc2626; display: flex; align-items: center; justify-content: center;">
-                            <span style="font-family:'Noto Sans Oriya', 'Kalinga', 'Nirmala UI', 'Segoe UI', sans-serif; font-weight:800; font-size:2.35rem; line-height:1; display:inline-block;">ଅ</span>
+                        <div class="subject-icon"
+                            style="color: #dc2626; display: flex; align-items: center; justify-content: center;">
+                            <span
+                                style="font-family:'Noto Sans Oriya', 'Kalinga', 'Nirmala UI', 'Segoe UI', sans-serif; font-weight:800; font-size:2.35rem; line-height:1; display:inline-block;">ଅ</span>
                         </div>
                     </div>
                     <div class="course-content">
                         <h3>Odia Language & Sahitya</h3>
-                        <p>Complete Odia grammar, prose, poetry, and cultural context tailored for Odisha curriculum.</p>
+                        <p>Complete Odia grammar, prose, poetry, and cultural context tailored for Odisha curriculum.
+                        </p>
                         <div class="course-meta">
                             <span><i class="fas fa-check-circle" style="color: #10b981;"></i> Sahitya Byakarana</span>
                             <span><i class="fas fa-layer-group"></i> VI - X</span>
@@ -466,8 +475,10 @@
                 <!-- Hindi -->
                 <div class="course-card">
                     <div class="course-image" style="background: linear-gradient(135deg, #fffbeb, #fef3c7);">
-                        <div class="subject-icon" style="color: #d97706; display: flex; align-items: center; justify-content: center;">
-                            <span style="font-family:'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Nirmala UI', 'Segoe UI', sans-serif; font-weight:800; font-size:2.2rem; line-height:1; display:inline-block;">अ</span>
+                        <div class="subject-icon"
+                            style="color: #d97706; display: flex; align-items: center; justify-content: center;">
+                            <span
+                                style="font-family:'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Nirmala UI', 'Segoe UI', sans-serif; font-weight:800; font-size:2.2rem; line-height:1; display:inline-block;">अ</span>
                         </div>
                     </div>
                     <div class="course-content">
@@ -495,7 +506,8 @@
                             <span><i class="fas fa-check-circle" style="color: #10b981;"></i> Shlokas & Grammar</span>
                             <span><i class="fas fa-layer-group"></i> VI - X</span>
                         </div>
-                        <button class="course-button subject-enroll-btn" data-subject="Sanskrit">Enroll in Sanskrit</button>
+                        <button class="course-button subject-enroll-btn" data-subject="Sanskrit">Enroll in
+                            Sanskrit</button>
                     </div>
                 </div>
             </div>
@@ -508,38 +520,45 @@
             <div class="section-title">
                 <span class="section-tag">Why Choose Us</span>
                 <h2>About OAV Mantra</h2>
-                <p>We are dedicated to democratizing top-tier schooling and board preparation for every student in Odisha.</p>
+                <p>We are dedicated to democratizing top-tier schooling and board preparation for every student in
+                    Odisha.</p>
             </div>
-            
+
             <div class="about-content">
                 <div class="about-text">
-                    <p><strong>OAV Mantra</strong> was founded with a single mission: to ensure that students in Odisha Adarsha Vidyalayas (OAV) and State government & private schools receive world-class education right from their homes.</p>
-                    <p>Our curriculum is tailored directly to the needs of students in Classes VI through X, bridging the gap between classroom teaching, Olympiad/competitive exams, and final Board examinations.</p>
-                    <p>With an active student dashboard, digital receipt and ID verification, chapter tests, and dedicated teacher support, learning becomes disciplined and enjoyable.</p>
+                    <p><strong>OAV Mantra</strong> was founded with a single mission: to ensure that students in Odisha
+                        Adarsha Vidyalayas (OAV) and State government & private schools receive world-class education
+                        right from their homes.</p>
+                    <p>Our curriculum is tailored directly to the needs of students in Classes VI through X, bridging
+                        the gap between classroom teaching, Olympiad/competitive exams, and final Board examinations.
+                    </p>
+                    <p>With an active student dashboard, digital receipt and ID verification, chapter tests, and
+                        dedicated teacher support, learning becomes disciplined and enjoyable.</p>
                     <div style="margin-top: 24px;">
-                        <button class="cta-button" id="aboutEnrollBtn"><i class="fas fa-check"></i> Join OAV Mantra Today</button>
+                        <button class="cta-button" id="aboutEnrollBtn"><i class="fas fa-check"></i> Join OAV Mantra
+                            Today</button>
                     </div>
                 </div>
-                
+
                 <div class="about-features">
                     <div class="feature-card">
                         <div class="feature-icon"><i class="fas fa-chalkboard-teacher"></i></div>
                         <h3>Expert Educators</h3>
                         <p>Specialized subject teachers with deep mastery of the Odisha curriculum.</p>
                     </div>
-                    
+
                     <div class="feature-card">
                         <div class="feature-icon"><i class="fas fa-tasks"></i></div>
                         <h3>Chapter Quizzes</h3>
                         <p>Interactive self-assessment tests with instant scores and explanations.</p>
                     </div>
-                    
+
                     <div class="feature-card">
                         <div class="feature-icon"><i class="fas fa-file-pdf"></i></div>
                         <h3>Free PDF Notes</h3>
                         <p>Downloadable revision notes, formula cheat sheets, and question banks.</p>
                     </div>
-                    
+
                     <div class="feature-card">
                         <div class="feature-icon"><i class="fas fa-video"></i></div>
                         <h3>Live Doubt Sessions</h3>
@@ -558,26 +577,26 @@
                 <h2>Student Learning Resources</h2>
                 <p>Access high-quality study materials designed to boost your academic scores.</p>
             </div>
-            
+
             <div class="resources-grid">
                 <div class="resource-card">
                     <div class="resource-icon"><i class="fas fa-file-alt"></i></div>
                     <h3>Chapter PDF Notes</h3>
                     <p>Concise, exam-oriented study notes with color-coded diagrams, formulas, and definitions.</p>
                 </div>
-                
+
                 <div class="resource-card">
                     <div class="resource-icon"><i class="fas fa-clipboard-check"></i></div>
                     <h3>Mock Test Papers</h3>
                     <p>Full-syllabus mock tests mimicking the exact board pattern and scoring criteria.</p>
                 </div>
-                
+
                 <div class="resource-card">
                     <div class="resource-icon"><i class="fas fa-question-circle"></i></div>
                     <h3>1-on-1 Doubt Support</h3>
                     <p>Ask doubts anytime through our student portal and receive step-by-step guidance.</p>
                 </div>
-                
+
                 <div class="resource-card">
                     <div class="resource-icon"><i class="fas fa-certificate"></i></div>
                     <h3>Student ID & Records</h3>
@@ -603,7 +622,10 @@
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        <strong>OAV Mantra Classes (oavmantra / oavmantraclasses)</strong> is Odisha's premier online learning platform dedicated to students of <strong>Odisha Adarsha Vidyalaya (OAV)</strong> and CBSE schools (Classes VI to X). We provide high-definition chapter video classes, downloadable PDF study notes, online practice quizzes, and live academic doubt-clearing sessions.
+                        <strong>OAV Mantra Classes (oavmantra / oavmantraclasses)</strong> is Odisha's premier online
+                        learning platform dedicated to students of <strong>Odisha Adarsha Vidyalaya (OAV)</strong> and
+                        CBSE schools (Classes VI to X). We provide high-definition chapter video classes, downloadable
+                        PDF study notes, online practice quizzes, and live academic doubt-clearing sessions.
                     </div>
                 </div>
 
@@ -613,7 +635,11 @@
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        You can access all OAV online classes, CBSE online classes, and chapter-wise study notes directly on our website <strong><a href="https://oavmantra.vercel.app/" style="color: #2563eb; text-decoration: underline;">oavmantra.vercel.app</a></strong>. Simply choose your grade (Class 6, 7, 8, 9, or 10) to stream video lessons and read revision notes.
+                        You can access all OAV online classes, CBSE online classes, and chapter-wise study notes
+                        directly on our website <strong><a href="https://oavmantra.vercel.app/"
+                                style="color: #2563eb; text-decoration: underline;">oavmantra.vercel.app</a></strong>.
+                        Simply choose your grade (Class 6, 7, 8, 9, or 10) to stream video lessons and read revision
+                        notes.
                     </div>
                 </div>
 
@@ -623,7 +649,9 @@
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        Yes! Every video lecture, test series, and PDF study note is meticulously prepared strictly according to the latest <strong>OAV and CBSE Board curriculum</strong> by expert educators from Odisha.
+                        Yes! Every video lecture, test series, and PDF study note is meticulously prepared strictly
+                        according to the latest <strong>OAV and CBSE Board curriculum</strong> by expert educators from
+                        Odisha.
                     </div>
                 </div>
                 <div class="faq-item">
@@ -632,7 +660,9 @@
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        Click on the <strong>"Enroll Now"</strong> button anywhere on the page, fill in your student details (Name, 10-digit Mobile, Email, Class, and City/School), submit the form, and complete the ₹500 registration fee via UPI. You will receive a unique Enrollment ID.
+                        Click on the <strong>"Enroll Now"</strong> button anywhere on the page, fill in your student
+                        details (Name, 10-digit Mobile, Email, Class, and City/School), submit the form, and complete
+                        the ₹500 registration fee via UPI. You will receive a unique Enrollment ID.
                     </div>
                 </div>
 
@@ -642,7 +672,8 @@
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        The registration fee is a one-time payment of ₹500. You can pay seamlessly using any UPI app (Google Pay, PhonePe, Paytm, BHIM) by scanning our official QR code or using Quick UPI intent.
+                        The registration fee is a one-time payment of ₹500. You can pay seamlessly using any UPI app
+                        (Google Pay, PhonePe, Paytm, BHIM) by scanning our official QR code or using Quick UPI intent.
                     </div>
                 </div>
 
@@ -652,7 +683,9 @@
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        Once you enter your UPI transaction reference ID, your account is queued for administrator verification. As soon as the administrator verifies your payment (typically within 1-2 hours), your study room and course resources unlock immediately.
+                        Once you enter your UPI transaction reference ID, your account is queued for administrator
+                        verification. As soon as the administrator verifies your payment (typically within 1-2 hours),
+                        your study room and course resources unlock immediately.
                     </div>
                 </div>
 
@@ -662,7 +695,9 @@
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        Yes, absolutely! During enrollment, choose <strong>"CBSE School"</strong> under School Type. Our curriculum covers the standard CBSE and Odisha Adarsha Vidyalaya syllabus applicable to all students.
+                        Yes, absolutely! During enrollment, choose <strong>"CBSE School"</strong> under School Type. Our
+                        curriculum covers the standard CBSE and Odisha Adarsha Vidyalaya syllabus applicable to all
+                        students.
                     </div>
                 </div>
             </div>
@@ -673,7 +708,8 @@
     <section class="cta-section">
         <div class="container">
             <h2>Ready to Excel in Your Academic Journey?</h2>
-            <p>Join thousands of dedicated learners across Odisha who are mastering concepts and scoring top grades with OAV Mantra.</p>
+            <p>Join thousands of dedicated learners across Odisha who are mastering concepts and scoring top grades with
+                OAV Mantra.</p>
             <button class="cta-button" id="ctaBtn"><i class="fas fa-paper-plane"></i> Enroll Now (₹500)</button>
         </div>
     </section>
@@ -684,15 +720,20 @@
             <div class="footer-content">
                 <div class="footer-column">
                     <h3>OAV Mantra</h3>
-                    <p>Quality Education for Academic Excellence. Serving students across Odisha Adarsha Vidyalaya and State schools from Class VI to Class X.</p>
+                    <p>Quality Education for Academic Excellence. Serving students across Odisha Adarsha Vidyalaya and
+                        State schools from Class VI to Class X.</p>
                     <div class="social-links">
-                        <a href="https://facebook.com" target="_blank" rel="noopener" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
-                        <a href="https://twitter.com" target="_blank" rel="noopener" aria-label="Twitter"><i class="fab fa-twitter"></i></a>
-                        <a href="https://instagram.com" target="_blank" rel="noopener" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
-                        <a href="https://youtube.com" target="_blank" rel="noopener" aria-label="YouTube"><i class="fab fa-youtube"></i></a>
+                        <a href="https://facebook.com" target="_blank" rel="noopener" aria-label="Facebook"><i
+                                class="fab fa-facebook-f"></i></a>
+                        <a href="https://twitter.com" target="_blank" rel="noopener" aria-label="Twitter"><i
+                                class="fab fa-twitter"></i></a>
+                        <a href="https://instagram.com" target="_blank" rel="noopener" aria-label="Instagram"><i
+                                class="fab fa-instagram"></i></a>
+                        <a href="https://youtube.com" target="_blank" rel="noopener" aria-label="YouTube"><i
+                                class="fab fa-youtube"></i></a>
                     </div>
                 </div>
-                
+
                 <div class="footer-column">
                     <h3>Quick Links</h3>
                     <ul class="footer-links">
@@ -703,17 +744,20 @@
                         <li><a href="login.html"><i class="fas fa-angle-right"></i> Student Portal</a></li>
                     </ul>
                 </div>
-                
+
                 <div class="footer-column">
                     <h3>Contact Information</h3>
                     <ul class="footer-links">
-                        <li><i class="fas fa-map-marker-alt" style="color: #f59e0b;"></i> Tigiria, Cuttack, Odisha 754299</li>
-                        <li><a href="tel:8917531123"><i class="fas fa-phone" style="color: #10b981;"></i> +91 89175 31123</a></li>
-                        <li><a href="mailto:oavmantra@gmail.com"><i class="fas fa-envelope" style="color: #38bdf8;"></i> oavmantra@gmail.com</a></li>
+                        <li><i class="fas fa-map-marker-alt" style="color: #f59e0b;"></i> Tigiria, Cuttack, Odisha
+                            754299</li>
+                        <li><a href="tel:8917531123"><i class="fas fa-phone" style="color: #10b981;"></i> +91 89175
+                                31123</a></li>
+                        <li><a href="mailto:oavmantra@gmail.com"><i class="fas fa-envelope" style="color: #38bdf8;"></i>
+                                oavmantra@gmail.com</a></li>
                     </ul>
                 </div>
             </div>
-            
+
 
             <div class="copyright">
                 <p>&copy; 2026 OAV Mantra. All rights reserved. | Empowering Quality Education in Odisha</p>
@@ -725,7 +769,7 @@
     <div class="modal-overlay" id="enrollmentModal">
         <div class="modal-card">
             <button class="close-btn" id="closeModalBtn" aria-label="Close modal">&times;</button>
-            
+
             <div class="form-header">
                 <h2>Student Enrollment</h2>
                 <p>Register to unlock video lessons, notes, and live classes</p>
@@ -735,28 +779,32 @@
                 <span class="modal-step-divider"></span>
                 <span class="modal-step"><i class="fas fa-2"></i> ₹500 Fee Payment</span>
             </div>
-            
+
             <form id="enrollmentForm">
                 <div class="form-group">
                     <label for="studentName"><i class="fas fa-user"></i> Full Name *</label>
-                    <input type="text" id="studentName" class="form-control" placeholder="Enter student's full name" required>
-                    <div class="error-message" id="nameError">Please enter a valid name (at least 2 letters, alphabetic characters only)</div>
+                    <input type="text" id="studentName" class="form-control" placeholder="Enter student's full name"
+                        required>
+                    <div class="error-message" id="nameError">Please enter a valid name (at least 2 letters, alphabetic
+                        characters only)</div>
                 </div>
-                
+
                 <div class="form-row">
                     <div class="form-group">
                         <label for="mobileNumber"><i class="fas fa-phone"></i> Mobile Number *</label>
-                        <input type="tel" id="mobileNumber" class="form-control" placeholder="10-digit mobile" maxlength="10" required>
-                        <div class="error-message" id="mobileError">Enter a valid 10-digit mobile number starting with 6-9</div>
+                        <input type="tel" id="mobileNumber" class="form-control" placeholder="10-digit mobile"
+                            maxlength="10" required>
+                        <div class="error-message" id="mobileError">Enter a valid 10-digit mobile number starting with
+                            6-9</div>
                     </div>
-                    
+
                     <div class="form-group">
                         <label for="email"><i class="fas fa-envelope"></i> Email Address *</label>
                         <input type="email" id="email" class="form-control" placeholder="Enter email address" required>
                         <div class="error-message" id="emailError">Please enter a valid email address</div>
                     </div>
                 </div>
-                
+
                 <div class="form-row">
                     <div class="form-group">
                         <label for="schoolType"><i class="fas fa-school"></i> Type of School *</label>
@@ -781,7 +829,7 @@
                         <div class="error-message" id="classError">Please select your class</div>
                     </div>
                 </div>
-                
+
                 <!-- OAV District & School Selection -->
                 <div class="form-group" id="oavDistrictGroup">
                     <label for="city"><i class="fas fa-map-marker-alt"></i> Select Your District (Odisha) *</label>
@@ -820,7 +868,7 @@
                     </select>
                     <div class="error-message" id="cityError">Please select your district</div>
                 </div>
-                
+
                 <div class="form-group" id="schoolGroup" style="display: none;">
                     <label for="school"><i class="fas fa-building"></i> Select Your OAV School *</label>
                     <select id="school" class="form-control">
@@ -848,16 +896,18 @@
 
                 <div class="form-group" id="cbseSchoolGroup" style="display: none;">
                     <label for="cbseSchoolName"><i class="fas fa-school"></i> CBSE School Name (Optional)</label>
-                    <input type="text" id="cbseSchoolName" class="form-control" placeholder="Enter school name (e.g., DAV Public School)">
+                    <input type="text" id="cbseSchoolName" class="form-control"
+                        placeholder="Enter school name (e.g., DAV Public School)">
                 </div>
-                
+
                 <button type="submit" class="submit-btn">
                     <i class="fas fa-arrow-right"></i> Submit & Proceed to Fee Payment
                 </button>
             </form>
-            
+
             <div class="success-message" id="successMessage" style="display: none; text-align: center;">
-                <div style="width: 64px; height: 64px; background: #ecfdf5; color: #10b981; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 2rem;">
+                <div
+                    style="width: 64px; height: 64px; background: #ecfdf5; color: #10b981; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 2rem;">
                     <i class="fas fa-check"></i>
                 </div>
                 <h3 style="color: var(--primary); font-size: 1.6rem; margin-bottom: 8px;">Enrollment Registered!</h3>
@@ -873,7 +923,7 @@
     <div class="modal-overlay" id="paymentModal">
         <div class="modal-card">
             <button class="close-btn" id="closePaymentBtn" aria-label="Close payment modal">&times;</button>
-            
+
             <div class="form-header">
                 <h2>Complete Fee Payment</h2>
                 <p>One-time registration fee for academic class access</p>
@@ -883,9 +933,10 @@
                 <span class="modal-step-divider"></span>
                 <span class="modal-step active"><i class="fas fa-2"></i> ₹500 Fee Payment</span>
             </div>
-            
+
             <div class="payment-amount-box">
-                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 2px;">One-Time Registration Fee</p>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 2px;">One-Time Registration Fee
+                </p>
                 <div class="amount-display">₹500</div>
                 <p style="color: var(--primary); font-weight: 700; font-size: 0.95rem;">OAV Mantra Academic Platform</p>
             </div>
@@ -893,87 +944,113 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="enrollmentId">Enrollment ID</label>
-                    <input type="text" id="enrollmentId" class="form-control" readonly style="background: #f1f5f9; font-weight: 700;">
+                    <input type="text" id="enrollmentId" class="form-control" readonly
+                        style="background: #f1f5f9; font-weight: 700;">
                 </div>
-                
+
                 <div class="form-group">
                     <label for="studentNamePayment">Student Name</label>
-                    <input type="text" id="studentNamePayment" class="form-control" readonly style="background: #f1f5f9; font-weight: 700;">
+                    <input type="text" id="studentNamePayment" class="form-control" readonly
+                        style="background: #f1f5f9; font-weight: 700;">
                 </div>
             </div>
-            
+
             <div class="payment-methods">
-                <label style="display: block; font-weight: 700; color: var(--primary); margin-bottom: 10px;">Select Payment Option</label>
-                
+                <label style="display: block; font-weight: 700; color: var(--primary); margin-bottom: 10px;">Select
+                    Payment Option</label>
+
                 <div class="payment-options">
                     <div class="payment-option selected" data-method="quickupi">
                         <i class="fas fa-bolt"></i>
                         <span>Quick UPI App</span>
                     </div>
-                    
+
                     <div class="payment-option" data-method="qr">
                         <i class="fas fa-qrcode"></i>
                         <span>Scan QR Code</span>
                     </div>
                 </div>
-                
+
                 <!-- Quick UPI Payment Details -->
-                <div class="upi-details" id="quickUpiDetails" style="background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 18px; margin-bottom: 20px;">
-                    <p style="font-size: 0.92rem; color: var(--slate); margin-bottom: 12px;">Click below to launch your installed UPI app with payment amount pre-filled:</p>
-                    
-                    <button type="button" class="submit-btn" id="quickUpiPaymentBtn" style="background: linear-gradient(135deg, #10b981, #059669); margin-bottom: 12px;">
+                <div class="upi-details" id="quickUpiDetails"
+                    style="background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 18px; margin-bottom: 20px;">
+                    <p style="font-size: 0.92rem; color: var(--slate); margin-bottom: 12px;">Click below to launch your
+                        installed UPI app with payment amount pre-filled:</p>
+
+                    <button type="button" class="submit-btn" id="quickUpiPaymentBtn"
+                        style="background: linear-gradient(135deg, #10b981, #059669); margin-bottom: 12px;">
                         <i class="fas fa-mobile-alt"></i> Launch UPI App to Pay ₹500
                     </button>
-                    
-                    
+
+
                 </div>
-                
+
                 <!-- QR Code Payment -->
-                <div class="upi-details" id="qrDetails" style="display: none; background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 20px; text-align: center; margin-bottom: 20px;">
-                    <p style="font-size: 0.92rem; color: var(--slate); margin-bottom: 14px;">Scan with Google Pay, PhonePe, Paytm, or BHIM:</p>
-                    <div id="paymentQrCode" aria-label="UPI payment QR code" style="width: 190px; height: 190px; background: #fff; border: 2px solid #cbd5e1; border-radius: 12px; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; padding: 8px;"></div>
-                    
+                <div class="upi-details" id="qrDetails"
+                    style="display: none; background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 20px; text-align: center; margin-bottom: 20px;">
+                    <p style="font-size: 0.92rem; color: var(--slate); margin-bottom: 14px;">Scan with Google Pay,
+                        PhonePe, Paytm, or BHIM:</p>
+                    <div id="paymentQrCode" aria-label="UPI payment QR code"
+                        style="width: 190px; height: 190px; background: #fff; border: 2px solid #cbd5e1; border-radius: 12px; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; padding: 8px;">
+                    </div>
+
                 </div>
             </div>
-            
+
             <form id="paymentForm">
                 <div class="form-group">
                     <label for="transactionId"><i class="fas fa-receipt"></i> Transaction / UTR / Reference ID</label>
-                    <input type="text" id="transactionId" class="form-control" placeholder="Enter 12-digit UTR or Txn Ref No.">
+                    <input type="text" id="transactionId" class="form-control"
+                        placeholder="Enter 12-digit UTR or Txn Ref No.">
                 </div>
-                
+
                 <div class="form-group">
                     <label for="paymentScreenshot"><i class="fas fa-camera"></i> Payment Screenshot *</label>
-                    <div id="screenshotUploadArea" style="border: 2px dashed #cbd5e1; border-radius: 12px; padding: 20px; text-align: center; cursor: pointer; background: #f8fafc; transition: all 0.2s ease;" onclick="document.getElementById('paymentScreenshot').click()">
-                        <i class="fas fa-cloud-upload-alt" style="font-size: 2rem; color: #94a3b8; margin-bottom: 8px; display: block;"></i>
-                        <p style="color: #64748b; margin: 0 0 4px; font-size: 0.92rem; font-weight: 600;">Click to upload payment screenshot</p>
+                    <div id="screenshotUploadArea"
+                        style="border: 2px dashed #cbd5e1; border-radius: 12px; padding: 20px; text-align: center; cursor: pointer; background: #f8fafc; transition: all 0.2s ease;"
+                        onclick="document.getElementById('paymentScreenshot').click()">
+                        <i class="fas fa-cloud-upload-alt"
+                            style="font-size: 2rem; color: #94a3b8; margin-bottom: 8px; display: block;"></i>
+                        <p style="color: #64748b; margin: 0 0 4px; font-size: 0.92rem; font-weight: 600;">Click to
+                            upload payment screenshot</p>
                         <p style="color: #94a3b8; margin: 0; font-size: 0.8rem;">JPG, PNG or JPEG • Max 5 MB</p>
                     </div>
                     <input type="file" id="paymentScreenshot" accept="image/*" style="display: none;">
                     <div id="screenshotPreview" style="display: none; margin-top: 12px; position: relative;">
-                        <img id="screenshotPreviewImg" src="" alt="Payment screenshot preview" style="width: 100%; max-height: 280px; object-fit: contain; border-radius: 10px; border: 2px solid #e2e8f0;">
-                        <button type="button" id="removeScreenshotBtn" style="position: absolute; top: 6px; right: 6px; background: #ef4444; color: #fff; border: none; border-radius: 50%; width: 28px; height: 28px; cursor: pointer; font-size: 0.85rem; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.2);" title="Remove screenshot">&times;</button>
+                        <img id="screenshotPreviewImg" src="" alt="Payment screenshot preview"
+                            style="width: 100%; max-height: 280px; object-fit: contain; border-radius: 10px; border: 2px solid #e2e8f0;">
+                        <button type="button" id="removeScreenshotBtn"
+                            style="position: absolute; top: 6px; right: 6px; background: #ef4444; color: #fff; border: none; border-radius: 50%; width: 28px; height: 28px; cursor: pointer; font-size: 0.85rem; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.2);"
+                            title="Remove screenshot">&times;</button>
                     </div>
-                    <p style="color: #94a3b8; font-size: 0.78rem; margin-top: 6px;"><i class="fas fa-info-circle"></i> Upload your UPI payment confirmation screenshot. You must provide a screenshot OR a transaction ID (or both).</p>
+                    <p style="color: #94a3b8; font-size: 0.78rem; margin-top: 6px;"><i class="fas fa-info-circle"></i>
+                        Upload your UPI payment confirmation screenshot. You must provide a screenshot OR a transaction
+                        ID (or both).</p>
                 </div>
-                
+
                 <div class="form-group">
                     <label for="paymentDate"><i class="fas fa-calendar"></i> Payment Date *</label>
                     <input type="date" id="paymentDate" class="form-control" required>
                 </div>
-                
-                <button type="submit" class="submit-btn" id="submitPaymentBtn" style="background: linear-gradient(135deg, #10b981, #059669);">
+
+                <button type="submit" class="submit-btn" id="submitPaymentBtn"
+                    style="background: linear-gradient(135deg, #10b981, #059669);">
                     <i class="fas fa-check-circle"></i> Confirm Payment of ₹500
                 </button>
             </form>
-            
-            <div class="payment-success-message" id="paymentSuccessMessage" style="display: none; text-align: center; padding-top: 10px;">
-                <div style="width: 64px; height: 64px; background: #ecfdf5; color: #10b981; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 2rem;">
+
+            <div class="payment-success-message" id="paymentSuccessMessage"
+                style="display: none; text-align: center; padding-top: 10px;">
+                <div
+                    style="width: 64px; height: 64px; background: #ecfdf5; color: #10b981; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 2rem;">
                     <i class="fas fa-check-double"></i>
                 </div>
                 <h3 style="color: var(--primary); font-size: 1.6rem; margin-bottom: 8px;">Payment Claim Received!</h3>
-                <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 18px;">Your payment of ₹500 is waiting for quick verification by the administrator.</p>
-                <div id="confirmationDetails" style="background: #eff6ff; padding: 16px; border-radius: var(--radius-sm); text-align: left; font-size: 0.92rem; line-height: 1.8; margin-bottom: 20px;"></div>
+                <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 18px;">Your payment of ₹500 is
+                    waiting for quick verification by the administrator.</p>
+                <div id="confirmationDetails"
+                    style="background: #eff6ff; padding: 16px; border-radius: var(--radius-sm); text-align: left; font-size: 0.92rem; line-height: 1.8; margin-bottom: 20px;">
+                </div>
                 <a href="login.html" class="submit-btn" style="text-align: center; text-decoration: none;">
                     <i class="fas fa-sign-in-alt"></i> Go to Student Login
                 </a>
@@ -983,9 +1060,9 @@
 
     <!-- QR Code Generator Library & Main Script -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="supabase-client.js?v=6.1"></script>
-    <script src="notification-service.js?v=5.0"></script>
-    <script src="OAV3.JS?v=5.0"></script>
+    <script src="supabase-client.js?v=7.0"></script>
+    <script src="notification-service.js?v=6.0"></script>
+    <script src="OAV3.JS?v=6.0"></script>
 </body>
-</html>
 
+</html>
