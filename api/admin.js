@@ -378,17 +378,17 @@ module.exports = async function handler(req, res) {
     }
 
     if (route === "alerts" && method === "GET") {
-      const hours = urlObj.searchParams.has("hours")
-        ? Math.max(0, Math.min(720, Number(urlObj.searchParams.get("hours")) || 24))
-        : 24;
+      const rawHours = urlObj.searchParams.get("hours");
+      const parsedHours = rawHours !== null && rawHours !== "" ? Number(rawHours) : 24;
+      const hours = Number.isFinite(parsedHours) ? Math.max(0, Math.min(720, parsedHours)) : 24;
       const summary = await runIncompleteClassCheck({ dryRun: true, minAgeHours: hours });
       return res.status(200).json({ success: true, ...summary });
     }
 
     if (route === "alerts/run" && method === "POST") {
-      const minAgeHours = body.minAgeHours !== undefined
-        ? Math.max(0, Math.min(720, Number(body.minAgeHours) || 24))
-        : 24;
+      const hasAge = body.minAgeHours !== undefined && body.minAgeHours !== null && String(body.minAgeHours).trim() !== "";
+      const parsedAge = hasAge ? Number(body.minAgeHours) : 24;
+      const minAgeHours = Number.isFinite(parsedAge) ? Math.max(0, Math.min(720, parsedAge)) : 24;
       const summary = await runIncompleteClassCheck({ dryRun: false, minAgeHours });
       return res.status(200).json({ success: true, ...summary });
     }

@@ -106,7 +106,7 @@ function syncStudentLocalStorage() {
 function applyParentGateUI(shouldPrompt = false) {
     initParentGateControls();
     const validParent = hasValidParentNumber(currentStudent);
-    const studyUrl = (currentStudent && classPageMap[currentStudent.student_class]) || "study-VI.html";
+    const studyUrl = (currentStudent && classPageMap[normalizeGrade(currentStudent.student_class)]) || "study-VI.html";
 
     const banner = document.getElementById("parentGateBanner");
     const contactCard = document.getElementById("parentContactCard");
@@ -369,10 +369,14 @@ async function loadPendingClassesForDashboard() {
             return;
         }
 
+        const gradeKey = normalizeGrade(currentStudent.student_class) || "VI";
+        const studyRoomUrl = classPageMap[gradeKey] || "study-VI.html";
         const topPending = pending.slice(0, 5);
         listEl.innerHTML = topPending.map((l) => {
             const isViewed = viewedSet.has(l.id);
-            const watchUrl = `watch.html?id=${encodeURIComponent(l.id)}&class=${encodeURIComponent(currentStudent.student_class)}`;
+            const targetUrl = l.lesson_type === "live"
+                ? `${studyRoomUrl}#live`
+                : `watch.html?id=${encodeURIComponent(l.id)}&class=${encodeURIComponent(gradeKey)}`;
             const badge = isViewed
                 ? `<span style="background:#fef3c7; color:#92400e; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Viewed · Incomplete</span>`
                 : `<span style="background:#fee2e2; color:#991b1b; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Not Started</span>`;
@@ -383,9 +387,9 @@ async function loadPendingClassesForDashboard() {
                             <strong style="color:#0f172a; font-size:0.95rem;">${escapeHtml(l.title)}</strong>
                             ${badge}
                         </div>
-                        <small style="color:#64748b;">${escapeHtml(l.subject || "General")} · Class ${escapeHtml(l.grade || currentStudent.student_class)}</small>
+                        <small style="color:#64748b;">${escapeHtml(l.subject || "General")} · Class ${escapeHtml(l.student_class || gradeKey)}</small>
                     </div>
-                    <a href="${watchUrl}" class="btn-sm pending-enter-btn" data-study-url="${watchUrl}" style="text-decoration:none; white-space:nowrap;">
+                    <a href="${targetUrl}" class="btn-sm pending-enter-btn" data-study-url="${targetUrl}" style="text-decoration:none; white-space:nowrap;">
                         <i class="fas fa-play"></i> Open Class
                     </a>
                 </div>
@@ -457,7 +461,13 @@ async function loadDashboardData() {
 
     // Ensure persistent photo & parent contact restoration across refreshes and offline sessions
     const enrollmentKey = String(currentStudent.enrollment_id || "").trim().toUpperCase();
-    const localSaved = JSON.parse(localStorage.getItem('oav_current_student') || '{}');
+    let localSaved = {};
+    try {
+        const parsedLocal = JSON.parse(localStorage.getItem('oav_current_student') || '{}');
+        if (parsedLocal && typeof parsedLocal === 'object') localSaved = parsedLocal;
+    } catch (_) {
+        localSaved = {};
+    }
     const localPhoto = localStorage.getItem(`oav_student_photo_${enrollmentKey}`) || localSaved.photo;
     const savedParentRaw = enrollmentKey ? localStorage.getItem(`oav_parent_contact_${enrollmentKey}`) : null;
     if (!hasValidParentNumber(currentStudent)) {
@@ -538,7 +548,7 @@ async function loadDashboardData() {
     const statusLabel = isVerified ? 'Verified & Active' : (currentStudent.status === 'rejected' ? 'Payment Rejected' : 'Pending Verification');
 
     const subjectsCountEl = document.getElementById("activeSubjectsCount");
-    if (subjectsCountEl) subjectsCountEl.textContent = "8";
+    if (subjectsCountEl) subjectsCountEl.textContent = String((data.courses && data.courses.length) || 4);
 
     const paymentInfo = currentPayments[0] || {};
 

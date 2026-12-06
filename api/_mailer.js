@@ -1,11 +1,13 @@
 "use strict";
 
-let nodemailer = null;
-try {
-  nodemailer = require("nodemailer");
-} catch (e) {
-  nodemailer = null;
-}
+const nodemailer = (() => {
+  try {
+    return require("nodemailer");
+  } catch (e) {
+    return null;
+  }
+})();
+const { stripNewlines } = require("./_security");
 
 const ADMIN_NOTIFICATION_EMAIL = String(process.env.ADMIN_NOTIFICATION_EMAIL || "oavmantra@gmail.com").trim();
 const SMTP_USER = String(process.env.SMTP_USER || "").trim();

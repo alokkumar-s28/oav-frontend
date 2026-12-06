@@ -636,6 +636,46 @@
             color: #ffffff;
             border-color: #dc2626;
         }
+
+        .admin-form-grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+
+        .admin-form-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+
+        .admin-flex-input {
+            flex: 1 1 260px;
+            min-width: 0;
+            width: 100%;
+            box-sizing: border-box;
+            font-family: monospace;
+            font-size: 0.88rem;
+        }
+
+        @media (max-width: 768px) {
+            .admin-form-grid-3,
+            .admin-form-grid-2 {
+                grid-template-columns: 1fr;
+            }
+
+            .search-box {
+                min-width: 0;
+                width: 100%;
+                box-sizing: border-box;
+            }
+
+            .workspace-card {
+                padding: 18px 14px;
+            }
+        }
     </style>
 </head>
 
@@ -740,9 +780,9 @@
 
         <!-- Protected Admin Dashboard Content (Completely hidden until authenticated) -->
         <div id="adminDashboardContent" style="display:none;">
-            <!-- Auth Bar -->
-            <div class="auth-bar">
-                <div class="auth-input-group">
+            <!-- Auth & Export Toolbar -->
+            <div class="auth-bar" style="justify-content:flex-end;">
+                <div class="auth-input-group" style="display:none;">
                     <label for="adminToken" style="font-weight:700; font-size:0.9rem;"><i class="fas fa-key"></i>
                         Password:</label>
                     <input type="password" id="adminToken" placeholder="Enter Admin Password"
@@ -752,7 +792,7 @@
                     </button>
                 </div>
 
-                <div style="display:flex; gap:10px;">
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <button class="btn-admin btn-admin-secondary" id="refreshBtn">
                         <i class="fas fa-sync-alt"></i> Refresh Data
                     </button>
@@ -909,8 +949,7 @@
                         </p>
 
                         <form id="addLessonForm">
-                            <div
-                                style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:16px; margin-bottom:16px;">
+                            <div class="admin-form-grid-3">
                                 <div>
                                     <label
                                         style="display:block; font-weight:700; font-size:0.88rem; margin-bottom:6px;">Target
@@ -1034,7 +1073,7 @@
                         </p>
 
                         <form id="addNoteForm">
-                            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-bottom:16px;">
+                            <div class="admin-form-grid-2">
                                 <div>
                                     <label
                                         style="display:block; font-weight:700; font-size:0.88rem; margin-bottom:6px;">Target
@@ -1182,8 +1221,8 @@
                                 Google Apps Script Web App URL (Local Dev Override / Read-Only on Cloud):
                             </label>
                             <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
-                                <input type="url" id="driveWebhookUrlInput" class="search-box"
-                                    style="flex:1; min-width:280px; font-family:monospace; font-size:0.88rem;" value=""
+                                <input type="url" id="driveWebhookUrlInput" class="search-box admin-flex-input"
+                                    value=""
                                     placeholder="Configured via server env GOOGLE_DRIVE_WEBHOOK_URL">
                             </div>
 
@@ -1193,8 +1232,8 @@
                                 (Server Env Only):
                             </label>
                             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                                <input type="password" id="driveSecretKeyInput" class="search-box"
-                                    style="flex:1; min-width:240px; font-family:monospace; font-size:0.88rem;" value=""
+                                <input type="password" id="driveSecretKeyInput" class="search-box admin-flex-input"
+                                    value=""
                                     placeholder="Set OAV_DRIVE_SECRET_KEY in Vercel / .env &amp; Apps Script Properties"
                                     autocomplete="off">
                                 <button id="saveDriveWebhookBtn" class="btn-admin btn-admin-primary"
@@ -1417,7 +1456,7 @@
 
 
     <script src="supabase-client.js?v=7.0"></script>
-    <script src="admin.js?v=7.0"></script>
+    <script src="admin.js?v=7.1"></script>
 </body>
 
 </html>

@@ -566,9 +566,9 @@ async function initPlatformStats() {
                 window._liveStudentCount = stats.totalStudents;
                 window._liveDistricts = new Set(Array.isArray(stats.districts) ? stats.districts : []);
                 if (statEnrolled) animateCounter(statEnrolled, window._liveStudentCount, 1200);
-                if (statDistricts) animateCounter(statDistricts, Math.max(Number(stats.districtCount) || window._liveDistricts.size, 1), 1000);
+                if (statDistricts) animateCounter(statDistricts, Number(stats.districtCount) || window._liveDistricts.size, 1000);
                 if (statLessons && typeof stats.totalLessons === 'number') {
-                    animateCounter(statLessons, Math.max(stats.totalLessons, 1), 1000, '+');
+                    animateCounter(statLessons, stats.totalLessons, 1000, '+');
                 }
             }
         }
@@ -784,8 +784,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // Check active session
-    await checkActiveSession();
+    // Check active session once (updates nav CTA & auto-redirects active students unless ?stay=1 / ?home=1 / #enroll)
+    await checkActiveSessionAndAutoLaunch();
 
     // Load Announcements
     await loadAnnouncements();
@@ -795,6 +795,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Setup Class & Subject Quick-Enrollment Triggers
     setupEnrollmentTriggers();
+
+    // Auto-open enrollment modal if linked directly via #enrollmentSection or #enroll
+    if (window.location.hash === '#enrollmentSection' || window.location.hash === '#enroll' || window.location.search.includes('enroll=1')) {
+        setTimeout(() => openEnrollmentModal(), 150);
+    }
 });
 
 const API_BASE = (function () {
@@ -804,22 +809,31 @@ const API_BASE = (function () {
     return '';
 })();
 
-// --- Dynamic Session Check ---
-async function checkActiveSession() {
+// --- Dynamic Session Check & Optional Auto-Launch ---
+async function checkActiveSessionAndAutoLaunch() {
     try {
         const res = await fetch(`${API_BASE}/api/student/me`, { credentials: 'include' });
-        if (res.ok) {
-            const data = await res.json();
-            if (data.authenticated && data.student) {
-                const authSlot = document.getElementById('authNavSlot');
-                if (authSlot) {
-                    authSlot.innerHTML = `
-                        <a href="dashboard.html" class="nav-cta" style="background:#10b981 !important; color:#ffffff !important; display:inline-flex; align-items:center; gap:8px; box-shadow:0 4px 14px rgba(16,185,129,0.4);">
-                            <i class="fas fa-user-graduate"></i> My Dashboard (${escapeHtml(data.student.full_name.split(' ')[0])})
-                        </a>
-                    `;
-                }
-            }
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (!data || !data.authenticated || !data.student) return;
+
+        const authSlot = document.getElementById('authNavSlot');
+        if (authSlot) {
+            authSlot.innerHTML = `
+                <a href="dashboard.html" class="nav-cta" style="background:#10b981 !important; color:#ffffff !important; display:inline-flex; align-items:center; gap:8px; box-shadow:0 4px 14px rgba(16,185,129,0.4);">
+                    <i class="fas fa-user-graduate"></i> My Dashboard (${escapeHtml(data.student.full_name.split(' ')[0])})
+                </a>
+            `;
+        }
+
+        const q = window.location.search;
+        const h = window.location.hash;
+        if (q.includes('home=') || q.includes('stay=') || q.includes('noredirect=') || q.includes('preview=') || q.includes('enroll=') || h === '#enrollmentSection' || h === '#enroll') {
+            return;
+        }
+        if (data.student.status === 'active' || data.student.status === 'verified') {
+            try { localStorage.setItem('oav_current_student', JSON.stringify(data.student)); } catch (_) { }
+            window.location.replace('dashboard.html');
         }
     } catch (e) {
         // Continue silently
@@ -830,6 +844,7 @@ async function checkActiveSession() {
 async function loadAnnouncements() {
     const textEl = document.getElementById('announcementText');
     if (!textEl) return;
+    const fallbackNotice = `<i class="fas fa-bell"></i> Live interactive classes for Classes VI - X are active. Enroll or log in to join!`;
     try {
         const res = await fetch(`${API_BASE}/api/announcements`);
         if (res.ok) {
@@ -838,10 +853,12 @@ async function loadAnnouncements() {
             if (list.length > 0) {
                 const latest = list[0];
                 textEl.innerHTML = `<i class="fas fa-bullhorn"></i> <strong>${escapeHtml(latest.title)}:</strong> ${escapeHtml(latest.message)}`;
+                return;
             }
         }
+        textEl.innerHTML = fallbackNotice;
     } catch (e) {
-        textEl.innerHTML = `<i class="fas fa-bell"></i> Live interactive classes for Classes VI - X are active. Enroll to join!`;
+        textEl.innerHTML = fallbackNotice;
     }
 }
 
@@ -929,8 +946,9 @@ if (closeModalBtn) {
 }
 if (closePaymentBtn) {
     closePaymentBtn.addEventListener('click', () => {
-        paymentModal.classList.remove('active');
+        if (paymentModal) paymentModal.classList.remove('active');
         document.body.style.overflow = 'auto';
+        resetEnrollmentForm();
     });
 }
 
@@ -940,6 +958,7 @@ if (closePaymentBtn) {
             if (e.target === modal) {
                 modal.classList.remove('active');
                 document.body.style.overflow = 'auto';
+                resetEnrollmentForm();
             }
         });
     }
@@ -1218,11 +1237,13 @@ if (enrollmentForm) {
             } else {
                 const data = await res.json().catch(() => ({}));
                 if (res.status !== 404 && res.status !== 502) {
-                    showToast(data.error || 'Please check your enrollment details and try again.', 'error');
-                    const submitBtn = enrollmentForm ? enrollmentForm.querySelector('button[type="submit"]') : null;
+                    const msg = res.status >= 500
+                        ? 'Enrollment service is temporarily initializing. Please try again in a minute or call +91 89175 31123.'
+                        : (data.error || 'Please check your enrollment details and try again.');
+                    showToast(msg, 'error');
                     if (submitBtn) {
                         submitBtn.disabled = false;
-                        submitBtn.innerHTML = '<i class="fas fa-check-circle"></i> Register & Proceed to Payment';
+                        submitBtn.innerHTML = origText;
                     }
                     return;
                 }
@@ -1465,19 +1486,17 @@ if (paymentForm) {
                 <strong>Status:</strong> <span style="background:#fef3c7; color:#92400e; padding:3px 10px; border-radius:6px; font-weight:800;">⏳ Verification Under Review</span>
             </div>
 
-            <div style="background:#eff6ff; border-left:4px solid #2563eb; border-radius:8px; padding:14px 16px; margin:16px 0; text-align:left; color:#1e40af; font-size:0.92rem; line-height:1.6;">
+            <div style="background:#eff6ff; border-left:4px solid #2563eb; border-radius:8px; padding:14px 16px; margin:16px 0 0; text-align:left; color:#1e40af; font-size:0.92rem; line-height:1.6;">
                 <strong><i class="fas fa-clock"></i> What happens next?</strong><br>
                 1. Our admin team will verify your ₹500 UPI payment proof.<br>
                 2. After we approve your account in the admin panel, your study room access will be unlocked.<br>
                 3. Please try logging in after some time (usually within 15–30 minutes) using your Enrollment ID and registered Mobile Number.
             </div>
-
-            <div style="text-align:center; margin-top:20px;">
-                <a href="login.html?enrollment=${encodeURIComponent(currentEnrollmentId)}&mobile=${encodeURIComponent(currentStudentMobile)}&status=review" class="btn" style="background:#2563eb; color:#ffffff; padding:12px 28px; text-decoration:none; border-radius:8px; font-weight:700; display:inline-block;">
-                    <i class="fas fa-sign-in-alt"></i> Proceed to Student Login
-                </a>
-            </div>
         `;
+        const loginCta = document.getElementById('paymentSuccessLoginBtn');
+        if (loginCta) {
+            loginCta.href = `login.html?enrollment=${encodeURIComponent(currentEnrollmentId)}&mobile=${encodeURIComponent(currentStudentMobile)}&status=review`;
+        }
 
         showToast('Payment submitted! Account will be active once approved by admin.', 'info');
         submitPaymentBtn.innerHTML = origText;
@@ -1490,21 +1509,3 @@ if (paymentForm) {
 
 // Initialize Platform Stats on Page Load
 document.addEventListener("DOMContentLoaded", initPlatformStats);
-
-// Auto-Launch Dashboard for Authenticated Students on site visit (Server-Verified Only)
-(async function checkStudentAutoLaunch() {
-    try {
-        const q = window.location.search;
-        if (q.includes('home=') || q.includes('stay=') || q.includes('noredirect=') || q.includes('preview=')) {
-            return;
-        }
-        const res = await fetch(`${API_BASE}/api/student/me`, { credentials: 'include' });
-        if (res.ok) {
-            const data = await res.json().catch(() => null);
-            if (data && data.authenticated && data.student && (data.student.status === 'active' || data.student.status === 'verified')) {
-                try { localStorage.setItem('oav_current_student', JSON.stringify(data.student)); } catch (_) { }
-                window.location.replace('dashboard.html');
-            }
-        }
-    } catch (e) { }
-})();

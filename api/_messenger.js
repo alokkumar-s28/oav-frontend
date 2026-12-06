@@ -278,6 +278,9 @@ async function runIncompleteClassCheck({ dryRun = false, minAgeHours = 24 } = {}
   const dedupLogs = dedupRes.ok ? ((await dedupRes.json().catch(() => [])) || []) : existingLogs;
 
   const logsTableReady = logRes.ok;
+  if (!dryRun && !logsTableReady) {
+    throw new Error("Live alert dispatch aborted: class_alert_logs table is missing. Run supabase/add_parent_alerts.sql first to prevent duplicate notifications.");
+  }
   const hasParentColumn = students.length === 0 || Object.prototype.hasOwnProperty.call(students[0], "parent_mobile");
 
   // Map progress keyed by `${enrollment_id}:${lesson_id}`

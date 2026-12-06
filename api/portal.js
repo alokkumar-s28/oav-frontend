@@ -106,24 +106,31 @@ module.exports = async function handler(req, res) {
 
     // 2. Public Aggregate Platform Stats (zero PII returned)
     if (route === "stats" && method === "GET") {
-      const rows = await sbSelect("students?select=city").catch(() => []);
+      const [rows, lessonRows] = await Promise.all([
+        sbSelect("students?select=city&limit=10000"),
+        sbSelect("lessons?select=id&limit=10000").catch(() => null)
+      ]);
       const districtSet = new Set();
       for (const r of rows) {
         const c = clean(r.city, 80);
         if (c) districtSet.add(c.split(",")[0].trim());
       }
-      return res.status(200).json({
+      const payload = {
         totalStudents: rows.length,
         districtCount: districtSet.size,
         districts: Array.from(districtSet)
-      });
+      };
+      if (Array.isArray(lessonRows)) {
+        payload.totalLessons = lessonRows.length;
+      }
+      return res.status(200).json(payload);
     }
 
     // 3. Public Active Announcements
     if (route === "announcements" && method === "GET") {
       const announcements = await sbSelect(
         "announcements?is_active=eq.true&order=created_at.desc&limit=10&select=id,title,message,type,created_at"
-      ).catch(() => []);
+      );
       return res.status(200).json({ announcements });
     }
 
@@ -190,7 +197,7 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      const enrollment_id = normalizeEnrollmentId(body.enrollmentId || body.enrollment_id) || generateServerEnrollmentId();
+      const enrollment_id = generateServerEnrollmentId();
       const payload = {
         enrollment_id,
         full_name,
@@ -305,7 +312,12 @@ module.exports = async function handler(req, res) {
         paymentPayload.drive_file_url = driveFileUrl;
         paymentPayload.payment_screenshot = driveFileUrl;
       } else if (validatedImg) {
-        paymentPayload.payment_screenshot = validatedImg.dataUrl.slice(0, 450_000);
+        if (validatedImg.dataUrl.length > 450_000) {
+          return res.status(400).json({
+            error: "Screenshot is too large for inline database fallback while Google Drive is unavailable. Please upload a compressed image (<320 KB) or enter your UTR / Transaction ID."
+          });
+        }
+        paymentPayload.payment_screenshot = validatedImg.dataUrl;
       }
 
       const wr = await sbWriteSchemaSafe("payments", "POST", paymentPayload);

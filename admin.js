@@ -1434,11 +1434,15 @@ document.getElementById("exportBtn").addEventListener("click", () => {
 });
 
 // --- Search and Filter Listeners ---
-document.getElementById("unlockBtn").addEventListener("click", () => {
-    const val = adminTokenInput ? adminTokenInput.value.trim() : "";
-    loadAdminData(val);
-});
-document.getElementById("refreshBtn").addEventListener("click", () => loadAdminData("", true));
+const unlockBtnEl = document.getElementById("unlockBtn");
+if (unlockBtnEl) {
+    unlockBtnEl.addEventListener("click", () => {
+        const val = adminTokenInput ? adminTokenInput.value.trim() : "";
+        loadAdminData(val);
+    });
+}
+const refreshBtnEl = document.getElementById("refreshBtn");
+if (refreshBtnEl) refreshBtnEl.addEventListener("click", () => loadAdminData("", true));
 searchInput.addEventListener("input", renderView);
 classFilter.addEventListener("change", renderView);
 statusFilter.addEventListener("change", renderView);
@@ -1588,8 +1592,19 @@ function setupDriveSectionListeners() {
     }
 
     if (copyBtn) {
-        copyBtn.addEventListener("click", () => {
-            alert("Open file 'google-apps-script/GoogleDriveUploader.gs' in your workspace repository to review & copy the latest Apps Script connector, and set OAV_SECURITY_SECRET in Script Properties.");
+        copyBtn.addEventListener("click", async () => {
+            const guidanceText = "Open google-apps-script/GoogleDriveUploader.gs -> paste into script.google.com -> set Script Property OAV_SECURITY_SECRET = <your OAV_DRIVE_SECRET_KEY> -> Deploy Web App (Anyone).";
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                try {
+                    await navigator.clipboard.writeText(guidanceText);
+                    if (feedback) {
+                        feedback.style.color = "#2563eb";
+                        feedback.textContent = "✅ Setup checklist copied to clipboard! Paste GoogleDriveUploader.gs into script.google.com and set OAV_SECURITY_SECRET.";
+                    }
+                    return;
+                } catch (_) { }
+            }
+            alert(guidanceText);
         });
     }
 }
@@ -1651,6 +1666,9 @@ async function bootAdmin() {
             loadAdminData("", true);
         } else {
             hideAdminDashboard();
+            if (sRes.ok && sData.configured === false) {
+                showLoginError("ADMIN_TOKEN is not configured on the server yet. Add ADMIN_TOKEN in Vercel Environment Variables (or backend .env) and redeploy.");
+            }
         }
     } catch (e) {
         hideAdminDashboard();
@@ -1722,7 +1740,7 @@ window.viewAdminStudentPhoto = function (studentName, photoUrl, driveUrl) {
                         <i class="fab fa-google-drive"></i> Open in Drive
                     </a>
                 ` : ''}
-                <a href="${escapeHtml(activePhoto)}" download="${encodeURIComponent(studentName)}_Photo.jpg" class="btn-admin btn-admin-primary" style="padding:8px 16px; font-size:0.85rem; text-decoration:none;">
+                <a href="${escapeHtml(activePhoto)}" download="${encodeURIComponent(studentName)}_Photo.jpg" target="_blank" rel="noopener" class="btn-admin btn-admin-primary" style="padding:8px 16px; font-size:0.85rem; text-decoration:none;">
                     <i class="fas fa-download"></i> Download HD Photo
                 </a>
                 <button onclick="document.getElementById('adminPhotoModal').style.display='none'" class="btn-admin btn-admin-secondary" style="padding:8px 16px; font-size:0.85rem;">
@@ -1766,7 +1784,7 @@ window.viewAdminPaymentScreenshot = function (studentName, screenshotUrl, txId, 
                         <i class="fab fa-google-drive"></i> Open in Google Drive
                     </a>
                 ` : ''}
-                <a href="${escapeHtml(activeProof)}" download="${encodeURIComponent(studentName)}_Payment_Proof.jpg" class="btn-admin btn-admin-primary" style="padding:8px 16px; font-size:0.85rem; text-decoration:none;">
+                <a href="${escapeHtml(activeProof)}" download="${encodeURIComponent(studentName)}_Payment_Proof.jpg" target="_blank" rel="noopener" class="btn-admin btn-admin-primary" style="padding:8px 16px; font-size:0.85rem; text-decoration:none;">
                     <i class="fas fa-download"></i> Download Screenshot
                 </a>
                 <button onclick="document.getElementById('adminScreenshotModal').style.display='none'" class="btn-admin btn-admin-secondary" style="padding:8px 16px; font-size:0.85rem;">

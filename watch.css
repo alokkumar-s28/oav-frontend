@@ -306,6 +306,16 @@ body.watch-body {
     background: #000000;
 }
 
+.watch-viewport.is-gate-active {
+    height: auto !important;
+    min-height: 300px;
+    padding-bottom: 0 !important;
+    padding: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
 .watch-viewport iframe,
 .watch-viewport video {
     position: absolute;

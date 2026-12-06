@@ -18,7 +18,7 @@
         href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="watch.css?v=3.1">
+    <link rel="stylesheet" href="watch.css?v=3.2">
 </head>
 
 <body class="watch-body">
@@ -241,6 +241,13 @@
                             </div>
                         </div>
 
+                        <!-- Search Playlist Videos -->
+                        <div class="watch-search-input-box" style="margin-bottom: 10px;">
+                            <i class="fas fa-search search-icon"></i>
+                            <input type="search" id="watchSearchInput" placeholder="Search chapter, subject..." aria-label="Search playlist videos">
+                            <button type="button" id="watchSearchClear" class="search-clear-btn" style="display:none;" aria-label="Clear search">&times;</button>
+                        </div>
+
                         <!-- Horizontally Scrollable Subject Filter Chips -->
                         <div class="playlist-subject-chips" id="watchFilterChips">
                             <!-- Injected by JS -->
@@ -284,7 +291,7 @@
     </footer>
 
     <script src="supabase-client.js?v=7.0"></script>
-    <script src="watch.js?v=7.0"></script>
+    <script src="watch.js?v=7.1"></script>
 </body>
 
 </html>

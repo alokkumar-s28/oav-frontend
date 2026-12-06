@@ -183,6 +183,13 @@ window.studyEngine = (function () {
         }
 
         if (!isAuthorized) {
+            const sGrid = document.querySelector('.subjects-grid');
+            if (sGrid) sGrid.innerHTML = '<p style="color:#64748b; text-align:center; grid-column:1 / -1;">Log in with your verified student ID to explore subject filters.</p>';
+            const liveSection = document.getElementById('live');
+            if (liveSection) {
+                const schedGrid = liveSection.querySelector('.schedule-grid');
+                if (schedGrid) schedGrid.innerHTML = '<p style="opacity:0.9; text-align:center; grid-column:1 / -1;">Sign in to view scheduled live classes.</p>';
+            }
             try { setupMobileMenu(); } catch (e) { console.error("setupMobileMenu err:", e); }
             try { setupMobileBottomNav(); } catch (e) { console.error("setupMobileBottomNav err:", e); }
             return;
@@ -604,7 +611,7 @@ window.studyEngine = (function () {
                             <a href="login.html" class="watch-btn" style="text-decoration:none; padding:10px 22px; display:inline-flex; align-items:center; gap:8px;">
                                 <i class="fas fa-sign-in-alt"></i> Student Login
                             </a>
-                            <a href="index.html#enrollmentSection" class="watch-btn" style="background:#10b981; text-decoration:none; padding:10px 22px; display:inline-flex; align-items:center; gap:8px;">
+                            <a href="index.html#enrollmentSection" class="watch-btn watch-btn-enroll" style="background:linear-gradient(135deg, #10b981, #059669) !important; text-decoration:none; padding:10px 22px; display:inline-flex; align-items:center; gap:8px;">
                                 <i class="fas fa-user-plus"></i> Enroll Now
                             </a>
                         </div>
@@ -941,8 +948,8 @@ window.studyEngine = (function () {
 
         if (liveLessons.length > 0) {
             liveSection.innerHTML = `
-                <h2 class="live-title" style="color:#1e3a8a;"><i class="fas fa-broadcast-tower" style="color:#dc2626;"></i> Active Live Classes</h2>
-                <p style="color:#64748b; margin-bottom:20px;">Join live interactive video sessions with your teachers.</p>
+                <h2 class="live-title"><i class="fas fa-broadcast-tower" style="color:#ef4444;"></i> Active Live Classes</h2>
+                <p class="live-subtitle" style="opacity:0.88; margin-bottom:20px;">Join live interactive video sessions with your teachers.</p>
                 <div class="schedule-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px;">
                     ${liveLessons.map(l => `
                         <div class="schedule-item" style="background:#ffffff; border:1.5px solid #fecdd3; border-radius:12px; padding:20px; text-align:left; box-shadow:0 4px 14px rgba(0,0,0,0.05);">
@@ -961,7 +968,7 @@ window.studyEngine = (function () {
             `;
         } else {
             liveSection.innerHTML = `
-                <h2 class="live-title" style="color:#1e3a8a;"><i class="fas fa-broadcast-tower" style="color:#2563eb;"></i> Live Classes</h2>
+                <h2 class="live-title"><i class="fas fa-broadcast-tower"></i> Live Classes</h2>
                 <div style="background:#ffffff; border:1.5px dashed #cbd5e1; border-radius:14px; padding:32px 20px; text-align:center; margin-top:16px;">
                     <div style="width:50px; height:50px; background:#eff6ff; color:#2563eb; border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 12px; font-size:1.4rem;">
                         <i class="fas fa-video-slash"></i>

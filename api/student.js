@@ -56,7 +56,7 @@ async function resolveSessionStudent(req) {
   );
   if (!rows.length) return null;
   const student = rows[0];
-  const allIds = await sbSelect("students?order=id.asc&select=id,enrollment_id").catch(() => [student]);
+  const allIds = await sbSelect("students?order=id.asc&limit=10000&select=id,enrollment_id").catch(() => [student]);
   const withRoll = assignRollNumbers(allIds.length ? allIds : [student]).find(
     r => String(r.enrollment_id).toUpperCase() === String(student.enrollment_id).toUpperCase()
   );
@@ -99,7 +99,7 @@ async function handleParentContact(req, res, body) {
   );
   if (!wr.ok) {
     const errMsg = String((wr.error && wr.error.message) || "");
-    if (errMsg.includes("parent_mobile") || errMsg.includes("column")) {
+    if (errMsg.includes("parent_mobile") || errMsg.includes("column") || errMsg.includes("No valid columns")) {
       return res.status(400).json({ error: "Database upgrade pending: Run supabase/add_parent_alerts.sql in Supabase SQL Editor first." });
     }
     return res.status(400).json({ error: errMsg || "Failed to save parent contact number." });
@@ -140,8 +140,9 @@ module.exports = async function handler(req, res) {
 
       const stripped = rawId.replace(/^OAV-/, "");
       const candidates = [...new Set([rawId, stripped, `OAV-${stripped}`].map(encodeURIComponent))].join(",");
+      const mobileCandidates = [cleanMob, `+91${cleanMob}`, `91${cleanMob}`].map(encodeURIComponent).join(",");
       const rows = await sbSelect(
-        `students?enrollment_id=in.(${candidates})&mobile=eq.${encodeURIComponent(cleanMob)}&limit=1&select=*`
+        `students?enrollment_id=in.(${candidates})&mobile=in.(${mobileCandidates})&limit=1&select=*`
       );
       if (!rows.length) {
         return res.status(401).json({ error: "Invalid Enrollment ID or Registered Mobile Number." });
@@ -185,7 +186,7 @@ module.exports = async function handler(req, res) {
       }
       res.setHeader("Set-Cookie", cookieStr);
 
-      const allIds = await sbSelect("students?order=id.asc&select=id,enrollment_id").catch(() => [student]);
+      const allIds = await sbSelect("students?order=id.asc&limit=10000&select=id,enrollment_id").catch(() => [student]);
       const withRoll = assignRollNumbers(allIds.length ? allIds : [student]).find(
         r => String(r.enrollment_id).toUpperCase() === String(student.enrollment_id).toUpperCase()
       );
@@ -282,8 +283,12 @@ module.exports = async function handler(req, res) {
         patch.drive_photo_url = drivePhotoUrl;
         patch.photo = drivePhotoUrl;
       } else if (validatedImg) {
-        // Fallback compact cap inside DB if Drive is unconfigured
-        patch.photo = validatedImg.dataUrl.slice(0, 350_000);
+        if (validatedImg.dataUrl.length > 350_000) {
+          return res.status(400).json({
+            error: "Photo exceeds inline database fallback size while Google Drive is unavailable. Please upload a smaller cropped photo (<250 KB)."
+          });
+        }
+        patch.photo = validatedImg.dataUrl;
       }
 
       const wr = await sbWriteSchemaSafe(

@@ -30,9 +30,9 @@ module.exports = async function handler(req, res) {
   try {
     const urlObj = new URL(req.url, "http://localhost");
     const dryRun = urlObj.searchParams.get("dryRun") === "1";
-    const minAgeHours = urlObj.searchParams.has("minAgeHours")
-      ? Math.max(0, Math.min(720, Number(urlObj.searchParams.get("minAgeHours")) || 24))
-      : 24;
+    const rawAge = urlObj.searchParams.get("minAgeHours");
+    const parsedAge = rawAge !== null && rawAge !== "" ? Number(rawAge) : 24;
+    const minAgeHours = Number.isFinite(parsedAge) ? Math.max(0, Math.min(720, parsedAge)) : 24;
 
     const summary = await runIncompleteClassCheck({ dryRun, minAgeHours });
     return res.status(200).json({ success: true, ...summary });

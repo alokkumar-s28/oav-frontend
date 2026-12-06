@@ -331,8 +331,9 @@
         if (!access.allowed) {
             if (access.reason === "missing_parent_mobile") {
                 const viewport = document.getElementById("watchViewport") || document.body;
+                if (viewport && viewport.classList) viewport.classList.add("is-gate-active");
                 viewport.innerHTML = `
-                    <div style="width:100%;max-width:460px;margin:28px auto;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:26px 20px;text-align:center;color:#f8fafc;box-sizing:border-box;">
+                    <div style="width:100%;max-width:460px;margin:8px auto;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:24px 18px;text-align:center;color:#f8fafc;box-sizing:border-box;">
                         <div style="width:56px;height:56px;margin:0 auto 12px;border-radius:50%;background:rgba(245,158,11,0.18);color:#fbbf24;display:flex;align-items:center;justify-content:center;font-size:1.5rem;">
                             <i class="fas fa-user-shield"></i>
                         </div>
@@ -358,8 +359,9 @@
             const watchTitle = document.getElementById("watchTitle");
             if (watchTitle) watchTitle.textContent = `Class ${targetGrade} Video Lectures`;
             if (viewport) {
+                viewport.classList.add("is-gate-active");
                 viewport.innerHTML = `
-                    <div style="position:absolute; inset:0; background:#0b1329; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:28px; text-align:center; color:#ffffff; z-index:50;">
+                    <div style="position:relative; width:100%; max-width:520px; background:#0b1329; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px 16px; text-align:center; color:#ffffff; border-radius:14px;">
                         <div style="width:68px; height:68px; border-radius:50%; background:rgba(220,38,38,0.15); border:2px solid #ef4444; display:flex; align-items:center; justify-content:center; margin-bottom:18px;">
                             <i class="fas fa-lock" style="font-size:2rem; color:#ef4444;"></i>
                         </div>
@@ -400,12 +402,20 @@
 
         if (classLessons.length === 0) {
             document.getElementById("watchTitle").textContent = "No video lessons found for Class " + targetGrade;
-            document.getElementById("watchViewport").innerHTML = `
-                <div class="watch-loading-spinner">
-                    <i class="fas fa-video-slash" style="font-size:2.5rem; color:#ef4444;"></i>
-                    <span>No video lessons published yet for Class ${targetGrade}.</span>
-                </div>
-            `;
+            const vp = document.getElementById("watchViewport");
+            if (vp) {
+                vp.classList.remove("is-gate-active");
+                vp.innerHTML = `
+                    <div class="watch-loading-spinner">
+                        <i class="fas fa-video-slash" style="font-size:2.5rem; color:#ef4444;"></i>
+                        <span>No video lessons published yet for Class ${escapeHtml(targetGrade)}.</span>
+                    </div>
+                `;
+            }
+            renderFilters();
+            renderPlaylist();
+            renderNotesTab();
+            renderQuizTab();
             return;
         }
 
@@ -512,16 +522,25 @@
         // Update Mastered state button
         syncMasteredBtn(completedLessonIds.has(lesson.id));
 
-        // Generate embed
+        // Generate embed (with YouTube, Google Drive, and Vimeo conversion)
         let rawUrl = (lesson.video_url || '').trim();
         const srcMatch = rawUrl.match(/src=["']([^"']+)["']/i);
         let cleanUrl = safeHttpUrl(srcMatch && srcMatch[1] ? srcMatch[1].trim() : rawUrl);
 
         const ytId = extractYouTubeId(cleanUrl);
+        if (!ytId && cleanUrl.includes("drive.google.com/file/d/")) {
+            cleanUrl = cleanUrl.replace(/\/view.*$/i, "/preview");
+        } else if (!ytId && cleanUrl.includes("vimeo.com/")) {
+            const vMatch = cleanUrl.match(/vimeo\.com\/(\d+)/i);
+            if (vMatch && vMatch[1]) {
+                cleanUrl = `https://player.vimeo.com/video/${vMatch[1]}`;
+            }
+        }
         const isDirectVideo = /\.(mp4|webm|ogg|mov)($|\?)/i.test(cleanUrl);
         const isMeeting = /meet\.google\.com|zoom\.us|teams\.microsoft\.com/i.test(cleanUrl);
 
         const viewport = document.getElementById("watchViewport");
+        if (viewport) viewport.classList.remove("is-gate-active");
 
         if (!cleanUrl && !ytId) {
             viewport.innerHTML = `
@@ -598,18 +617,25 @@
         const newStatus = !isDone;
 
         try {
-            await fetch(`${API_BASE}/api/progress`, {
+            const res = await fetch(`${API_BASE}/api/progress`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
                 body: JSON.stringify({ lessonId: id, completed: newStatus })
             });
 
+            if (!res.ok) {
+                if (res.status === 401 || res.status === 403) {
+                    alert("Please sign in with an active student account to save lesson progress.");
+                } else {
+                    const errBody = await res.json().catch(() => ({}));
+                    alert(errBody.error || "Could not update progress right now. Please try again.");
+                }
+                return;
+            }
+
             if (newStatus) completedLessonIds.add(id);
             else completedLessonIds.delete(id);
-
-            // Update local storage backup
-            localStorage.setItem(`oav_done_${targetGrade}`, JSON.stringify(Array.from(completedLessonIds)));
 
             syncMasteredBtn(newStatus);
             renderPlaylist();
@@ -626,13 +652,7 @@
                 }
             }
         } catch (e) {
-            // Local fallback
-            if (newStatus) completedLessonIds.add(id);
-            else completedLessonIds.delete(id);
-            localStorage.setItem(`oav_done_${targetGrade}`, JSON.stringify(Array.from(completedLessonIds)));
-            syncMasteredBtn(newStatus);
-            renderPlaylist();
-            updateProgressWidget();
+            alert("Network error: Could not save your progress to the server. Please check your connection.");
         }
     }
 
