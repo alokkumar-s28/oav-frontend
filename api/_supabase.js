@@ -49,9 +49,20 @@ function getLegacyRoll(enrollmentId) {
 async function sbQuery(endpoint, options = {}) {
   const key = getSupabaseKey();
   if (!key) {
-    throw new Error("Database credentials (SUPABASE_SERVICE_ROLE_KEY) are not configured on the server.");
+    const err = new Error("Database credentials (SUPABASE_SERVICE_ROLE_KEY) are not configured on Vercel. Add SUPABASE_SERVICE_ROLE_KEY in Vercel Settings -> Environment Variables.");
+    err.status = 503;
+    err.code = "DB_NOT_CONFIGURED";
+    throw err;
   }
-  const url = `${SUPABASE_URL}/rest/v1/${endpoint}`;
+  let url = "";
+  try {
+    url = new URL(`${SUPABASE_URL}/rest/v1/${endpoint}`).href;
+  } catch {
+    const err = new Error("Invalid SUPABASE_URL configuration on server.");
+    err.status = 503;
+    err.code = "DB_NOT_CONFIGURED";
+    throw err;
+  }
   const res = await fetch(url, {
     ...options,
     headers: {

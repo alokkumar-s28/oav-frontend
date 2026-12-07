@@ -1,12 +1,14 @@
 "use strict";
 
 const crypto = require("crypto");
-const { sbSelect, sbQuery, sbWriteSchemaSafe } = require("./_supabase");
+const { getSupabaseKey, sbSelect, sbQuery, sbWriteSchemaSafe } = require("./_supabase");
 const { sendAdminNotificationEmail } = require("./_mailer");
-const { resolveSessionStudent } = require("./student");
+const { resolveSessionStudent } = require("./_session");
 const {
   applySecurityHeaders,
   enforceRateLimit,
+  getAdminToken,
+  getSessionSecret,
   isAdminRequest,
   clearStudentCookie,
   parseJsonBody,
@@ -101,7 +103,34 @@ module.exports = async function handler(req, res) {
   try {
     // 1. Health Check
     if (route === "health" && method === "GET") {
-      return res.status(200).json({ status: "online", engine: "OAV Mantra Secure API", timestamp: new Date().toISOString() });
+      const dbConfigured = Boolean(getSupabaseKey());
+      const adminConfigured = Boolean(getAdminToken());
+      const sessionSecretConfigured = Boolean(getSessionSecret("student"));
+      let dbReachable = null;
+      let dbError = null;
+      if (urlObj.searchParams.get("check") === "db") {
+        if (!dbConfigured) {
+          dbReachable = false;
+          dbError = "SUPABASE_SERVICE_ROLE_KEY is missing in environment variables.";
+        } else {
+          try {
+            await sbSelect("students?select=enrollment_id&limit=1");
+            dbReachable = true;
+          } catch (e) {
+            dbReachable = false;
+            dbError = e.message || "Database query failed.";
+          }
+        }
+      }
+      return res.status(dbReachable === false ? 503 : 200).json({
+        status: dbConfigured && dbReachable !== false ? "online" : "degraded",
+        engine: "OAV Mantra Secure API",
+        dbConfigured,
+        adminConfigured,
+        sessionSecretConfigured,
+        ...(dbReachable !== null ? { dbReachable, ...(dbError ? { dbError } : {}) } : {}),
+        timestamp: new Date().toISOString()
+      });
     }
 
     // 2. Public Aggregate Platform Stats (zero PII returned)
@@ -162,6 +191,13 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: "Please select a valid district or city." });
       }
 
+      if (!getSupabaseKey()) {
+        return res.status(503).json({
+          code: "DB_NOT_CONFIGURED",
+          error: "Enrollment database is not configured yet. Admin: set SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables."
+        });
+      }
+
       // Multiple students (e.g., siblings) may register & log in with the same mobile or email.
       // Only reuse an unsubmitted pending_payment row if exact same name, class, and mobile submitted twice.
       const existingSameMobClass = await sbSelect(
@@ -193,8 +229,8 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      const enrollment_id = generateServerEnrollmentId();
-      const payload = {
+      let enrollment_id = generateServerEnrollmentId();
+      let payload = {
         enrollment_id,
         full_name,
         mobile,
@@ -206,9 +242,33 @@ module.exports = async function handler(req, res) {
         status: "pending_payment"
       };
 
-      const wr = await sbWriteSchemaSafe("students", "POST", payload);
+      let wr = await sbWriteSchemaSafe("students", "POST", payload);
       if (!wr.ok) {
-        return res.status(400).json({ error: (wr.error && wr.error.message) || "Enrollment submission failed." });
+        const errCode = String((wr.error && wr.error.code) || "");
+        const errMsg = String((wr.error && (wr.error.message || wr.error.details || wr.error.hint)) || "");
+        if (errCode === "23505" && /enrollment_id/i.test(errMsg)) {
+          enrollment_id = generateServerEnrollmentId();
+          payload = { ...payload, enrollment_id };
+          wr = await sbWriteSchemaSafe("students", "POST", payload);
+        }
+      }
+
+      if (!wr.ok) {
+        const errCode = String((wr.error && wr.error.code) || "");
+        const errMsg = String((wr.error && (wr.error.message || wr.error.details || wr.error.hint)) || "");
+        if (wr.status === 401 || wr.status === 403 || /permission denied|row-level security/i.test(errMsg)) {
+          return res.status(503).json({
+            code: "DB_PERMISSION_DENIED",
+            error: "Database write permission denied. Ensure SUPABASE_SERVICE_ROLE_KEY (not anon key) is set in Vercel Environment Variables."
+          });
+        }
+        if (errCode === "23505" || /duplicate key|unique constraint/i.test(errMsg)) {
+          return res.status(409).json({
+            code: "LEGACY_UNIQUE_CONSTRAINT",
+            error: "Database has an older unique restriction on mobile or email. Admin: run supabase/add_single_session_lock.sql in Supabase SQL Editor."
+          });
+        }
+        return res.status(400).json({ error: errMsg || "Enrollment submission failed." });
       }
 
       sendAdminNotificationEmail({
@@ -554,6 +614,12 @@ module.exports = async function handler(req, res) {
 
     return res.status(404).json({ error: `API endpoint not found: ${method} /api/${route}` });
   } catch (err) {
-    return res.status(500).json({ error: err.message || "Internal server error." });
+    const statusCode = Number.isInteger(err && err.status) && err.status >= 400 && err.status < 600
+      ? err.status
+      : 500;
+    return res.status(statusCode).json({
+      ...(err && err.code ? { code: err.code } : {}),
+      error: (err && err.message) || "Internal server error."
+    });
   }
 };

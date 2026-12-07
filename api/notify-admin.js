@@ -7,7 +7,7 @@ const {
   parseJsonBody,
   clean
 } = require("./_security");
-const { resolveSessionStudent } = require("./student");
+const { resolveSessionStudent } = require("./_session");
 const { sendAdminNotificationEmail, SMTP_USER } = require("./_mailer");
 
 module.exports = async function handler(req, res) {

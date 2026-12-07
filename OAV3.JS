@@ -1100,7 +1100,8 @@ if (cbseStateSelect) cbseStateSelect.addEventListener('change', updateCbseDistri
 
 // --- Form Validation Functions ---
 function validateName(name) {
-    return name.trim().length >= 2 && /^[A-Za-z\s]+$/.test(name);
+    const trimmed = name.trim();
+    return trimmed.length >= 2 && trimmed.length <= 80 && /^[A-Za-z .'-]+$/.test(trimmed);
 }
 function validateMobile(mobile) {
     return /^[6-9]\d{9}$/.test(mobile);
@@ -1237,9 +1238,13 @@ if (enrollmentForm) {
             } else {
                 const data = await res.json().catch(() => ({}));
                 if (res.status !== 404 && res.status !== 502) {
-                    const msg = res.status >= 500
-                        ? 'Enrollment service is temporarily initializing. Please try again in a minute or call +91 89175 31123.'
-                        : (data.error || 'Please check your enrollment details and try again.');
+                    console.error('Enrollment API error:', res.status, data);
+                    const serverError = data && typeof data.error === 'string' ? data.error.trim() : '';
+                    const msg = serverError
+                        ? serverError
+                        : (res.status >= 500
+                            ? `Enrollment service error (HTTP ${res.status}). Please try again in a minute or call +91 89175 31123.`
+                            : 'Please check your enrollment details and try again.');
                     showToast(msg, 'error');
                     if (submitBtn) {
                         submitBtn.disabled = false;

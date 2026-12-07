@@ -210,11 +210,27 @@ function readStudentSessionToken(req) {
 }
 
 function parseJsonBody(req) {
-  if (req.body === undefined || req.body === null || req.body === "") return {};
-  if (typeof req.body === "object") return req.body;
-  if (typeof req.body === "string") {
+  let raw;
+  try {
+    raw = req.body;
+  } catch {
+    return null;
+  }
+  if (raw === undefined || raw === null || raw === "") return {};
+  if (Buffer.isBuffer(raw)) {
+    const text = raw.toString("utf8").trim();
+    if (!text) return {};
     try {
-      const parsed = JSON.parse(req.body);
+      const parsed = JSON.parse(text);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return null;
+    }
+  }
+  if (typeof raw === "object") return raw;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
       return parsed && typeof parsed === "object" ? parsed : {};
     } catch {
       return null;

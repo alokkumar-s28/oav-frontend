@@ -12,7 +12,7 @@ const {
   getDriveConfigFromEnv,
   uploadToConfiguredDrive
 } = require("./_security");
-const { resolveSessionStudent } = require("./student");
+const { resolveSessionStudent } = require("./_session");
 
 module.exports = async function handler(req, res) {
   applySecurityHeaders(req, res);

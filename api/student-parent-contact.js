@@ -1,7 +1,7 @@
 "use strict";
 
 const { applySecurityHeaders, enforceRateLimit, parseJsonBody } = require("./_security");
-const { handleParentContact } = require("./student");
+const { handleParentContact } = require("./_session");
 
 module.exports = async function handler(req, res) {
   applySecurityHeaders(req, res);
