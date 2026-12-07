@@ -1,7 +1,7 @@
 "use strict";
 
 const { runIncompleteClassCheck } = require("./_messenger");
-const { applySecurityHeaders, enforceRateLimit, isAdminRequest, safeCompare } = require("./_security");
+const { applySecurityHeaders, enforceRateLimit, getAdminToken, isAdminRequest, safeCompare } = require("./_security");
 
 module.exports = async function handler(req, res) {
   applySecurityHeaders(req, res);
@@ -12,9 +12,19 @@ module.exports = async function handler(req, res) {
   if (!enforceRateLimit(req, res, "cron_alerts", 10)) return;
 
   const cronSecret = String(process.env.CRON_SECRET || "").trim();
+  const adminToken = getAdminToken();
   const auth = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
-  const adminAuthorized = isAdminRequest(req);
   const cronAuthorized = Boolean(cronSecret && auth && safeCompare(auth, cronSecret));
+  const bearerAdminAuthorized = Boolean(adminToken && auth && safeCompare(auth, adminToken));
+  const adminAuthorized = isAdminRequest(req);
+
+  // Protect browser admin cookies from GET CSRF: GET is allowed only with explicit Bearer CRON_SECRET or ADMIN_TOKEN.
+  if (req.method === "GET" && !cronAuthorized && !bearerAdminAuthorized) {
+    if (!adminAuthorized) {
+      return res.status(cronSecret ? 401 : 503).json({ error: "Unauthorized cron trigger." });
+    }
+    return res.status(405).json({ error: "Admin browser triggers must use POST." });
+  }
 
   // Vercel Scheduled Crons send Authorization: Bearer <CRON_SECRET> automatically when CRON_SECRET is set.
   // Never trust unauthenticated x-vercel-cron headers because any client can forge request headers.

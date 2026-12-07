@@ -7,7 +7,6 @@ const {
   parseJsonBody,
   clean
 } = require("./_security");
-const { resolveSessionStudent } = require("./_session");
 const { sendAdminNotificationEmail, SMTP_USER } = require("./_mailer");
 
 module.exports = async function handler(req, res) {
@@ -18,34 +17,31 @@ module.exports = async function handler(req, res) {
   }
   if (!enforceRateLimit(req, res, "notify_admin", 10)) return;
 
-  // Prevent anonymous open SMTP relay / email flooding:
-  // Server-side enroll, payment, and login handlers trigger notifications automatically.
-  // Direct /api/notify-admin calls require an authenticated admin or verified single-session student.
-  const adminOk = isAdminRequest(req);
-  const studentSession = adminOk ? null : await resolveSessionStudent(req);
-  if (!adminOk && !studentSession) {
-    return res.status(401).json({
-      error: "Direct admin alerts require an authenticated session. Portal notifications are sent automatically on submission."
-    });
-  }
-
-  const body = parseJsonBody(req);
-  if (body === null) {
-    return res.status(400).json({ error: "Invalid JSON request body." });
-  }
-  if (!body || (!body.student && !body.payment)) {
-    return res.status(400).json({ error: "Missing student or payment payload." });
-  }
-
-  if (!SMTP_USER || !process.env.SMTP_PASS) {
-    return res.status(200).json({
-      success: true,
-      emailSent: false,
-      message: "Email transport not configured."
-    });
-  }
-
   try {
+    // Server-side enroll, payment, and login handlers trigger notifications automatically.
+    // Direct /api/notify-admin calls are restricted to verified Admins to prevent forged alert emails.
+    if (!isAdminRequest(req)) {
+      return res.status(403).json({
+        error: "Direct admin alerts require administrator authentication. Portal notifications are sent automatically on submission."
+      });
+    }
+
+    const body = parseJsonBody(req);
+    if (body === null) {
+      return res.status(400).json({ error: "Invalid JSON request body." });
+    }
+    if (!body || (!body.student && !body.payment)) {
+      return res.status(400).json({ error: "Missing student or payment payload." });
+    }
+
+    if (!SMTP_USER || !process.env.SMTP_PASS) {
+      return res.status(200).json({
+        success: true,
+        emailSent: false,
+        message: "Email transport not configured."
+      });
+    }
+
     const mailRes = await sendAdminNotificationEmail({
       eventType: clean(body.event || "admin_alert", 40),
       student: body.student || {},

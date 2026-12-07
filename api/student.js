@@ -1,6 +1,6 @@
 "use strict";
 
-const { sbSelect, sbQuery, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
+const { sbSelect, sbSelectAll, sbQuery, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
 const { sendAdminNotificationEmail } = require("./_mailer");
 const {
   SINGLE_SESSION_IDLE_MS,
@@ -29,7 +29,12 @@ const {
 } = require("./_security");
 
 function extractRoute(req) {
-  const urlObj = new URL(req.url, "http://localhost");
+  let urlObj;
+  try {
+    urlObj = new URL(req.url || "/", "http://localhost");
+  } catch {
+    urlObj = new URL("/", "http://localhost");
+  }
   const fromQuery = String((req.query && req.query.route) || urlObj.searchParams.get("route") || "").trim();
   const raw = fromQuery || urlObj.pathname.replace(/^\/api\/student\/?/, "");
   return raw.replace(/^\/+|\/+$/g, "");
@@ -176,18 +181,21 @@ module.exports = async function handler(req, res) {
 
       res.setHeader("Set-Cookie", cookieStr);
 
-      const allIds = await sbSelect("students?order=id.asc&limit=10000&select=id,enrollment_id").catch(() => [student]);
+      const allIds = await sbSelectAll("students?order=id.asc&select=id,enrollment_id").catch(() => [student]);
       const withRoll = assignRollNumbers(allIds.length ? allIds : [student]).find(
         r => String(r.enrollment_id).toUpperCase() === String(student.enrollment_id).toUpperCase()
       );
       const safeStudent = sanitizeStudent(student, withRoll ? withRoll.roll_no : null);
 
-      // Fire non-blocking login alert email
-      sendAdminNotificationEmail({
-        eventType: "student_login",
-        student: safeStudent,
-        clientIp: String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "Vercel")
-      }).catch(() => { });
+      // Fire bounded login alert email so serverless runtime delivers before shutdown
+      await Promise.race([
+        sendAdminNotificationEmail({
+          eventType: "student_login",
+          student: safeStudent,
+          clientIp: String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "Vercel")
+        }).catch(() => { }),
+        new Promise(r => setTimeout(r, 1200))
+      ]);
 
       return res.status(200).json({
         success: true,
@@ -353,6 +361,12 @@ module.exports = async function handler(req, res) {
 
     return res.status(404).json({ error: `Unknown student route: ${route}` });
   } catch (err) {
-    return res.status(500).json({ error: err.message || "Student portal service error." });
+    const statusCode = Number.isInteger(err && err.status) && err.status >= 400 && err.status < 600
+      ? err.status
+      : 500;
+    return res.status(statusCode).json({
+      ...(err && err.code ? { code: err.code } : {}),
+      error: (err && err.message) || "Student portal service error."
+    });
   }
 };

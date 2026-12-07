@@ -1,19 +1,12 @@
-const { sbQuery, sbWriteSchemaSafe } = require("./_supabase");
+const { sbQuery, sbSelectAll, sbWriteSchemaSafe } = require("./_supabase");
 const { transporter, SMTP_USER, escHtml, wrapEmailLayout } = require("./_mailer");
-
-/**
- * Normalizes a 10-digit Indian mobile number starting with 6-9.
- */
-function normalizeIndianMobile(raw) {
-  const digits = String(raw || "").replace(/\D/g, "").slice(-10);
-  return /^[6-9]\d{9}$/.test(digits) ? digits : "";
-}
+const { normalizeIndianMobile, isValidEmail } = require("./_security");
 
 function getProviderStatus() {
   const fast2sms = Boolean(process.env.FAST2SMS_API_KEY);
   const twilio = Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && (process.env.TWILIO_FROM_NUMBER || process.env.TWILIO_WHATSAPP_FROM));
   const whatsappCloud = Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
-  const smtpBackup = Boolean(transporter && SMTP_USER);
+  const smtpBackup = Boolean(transporter && SMTP_USER && process.env.SMTP_PASS);
   const activeChannels = [];
   if (fast2sms) activeChannels.push("Fast2SMS");
   if (twilio) activeChannels.push("Twilio");
@@ -22,11 +15,21 @@ function getProviderStatus() {
   return { fast2sms, twilio, whatsappCloud, smtpBackup, activeChannels };
 }
 
+async function fetchWithTimeout(url, options, timeoutMs = 10_000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function sendViaFast2Sms(phone10, text) {
   const apiKey = process.env.FAST2SMS_API_KEY;
   if (!apiKey) return { attempted: false };
   try {
-    const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+    const res = await fetchWithTimeout("https://www.fast2sms.com/dev/bulkV2", {
       method: "POST",
       headers: {
         "authorization": apiKey,
@@ -52,21 +55,10 @@ async function sendViaFast2Sms(phone10, text) {
   }
 }
 
-async function sendViaTwilio(phone10, text) {
-  const sid = process.env.TWILIO_ACCOUNT_SID;
-  const auth = process.env.TWILIO_AUTH_TOKEN;
-  const smsFrom = process.env.TWILIO_FROM_NUMBER;
-  const waFrom = process.env.TWILIO_WHATSAPP_FROM;
-  if (!sid || !auth || (!smsFrom && !waFrom)) return { attempted: false };
-
-  const authHeader = "Basic " + Buffer.from(`${sid}:${auth}`).toString("base64");
-  const from = waFrom || smsFrom;
-  const to = waFrom ? `whatsapp:+91${phone10}` : `+91${phone10}`;
-  const formattedFrom = waFrom && !waFrom.startsWith("whatsapp:") ? `whatsapp:${waFrom}` : from;
-
+async function sendTwilioSingle(sid, authHeader, to, from, channel, text) {
   try {
-    const params = new URLSearchParams({ To: to, From: formattedFrom, Body: text });
-    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
+    const params = new URLSearchParams({ To: to, From: from, Body: text });
+    const res = await fetchWithTimeout(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
       method: "POST",
       headers: {
         "Authorization": authHeader,
@@ -77,13 +69,32 @@ async function sendViaTwilio(phone10, text) {
     const data = await res.json().catch(() => ({}));
     return {
       attempted: true,
-      channel: waFrom ? "twilio_whatsapp" : "twilio_sms",
-      ok: res.ok && !data.error_code,
+      channel,
+      ok: Boolean(res.ok && !data.error_code),
       detail: data.sid || data.message || `HTTP ${res.status}`
     };
   } catch (err) {
-    return { attempted: true, channel: "twilio", ok: false, detail: err.message };
+    return { attempted: true, channel, ok: false, detail: err.message };
   }
+}
+
+async function sendViaTwilio(phone10, text) {
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const auth = process.env.TWILIO_AUTH_TOKEN;
+  const smsFrom = process.env.TWILIO_FROM_NUMBER;
+  const waFrom = process.env.TWILIO_WHATSAPP_FROM;
+  if (!sid || !auth || (!smsFrom && !waFrom)) return [];
+
+  const authHeader = "Basic " + Buffer.from(`${sid}:${auth}`).toString("base64");
+  const jobs = [];
+  if (smsFrom) {
+    jobs.push(sendTwilioSingle(sid, authHeader, `+91${phone10}`, smsFrom, "twilio_sms", text));
+  }
+  if (waFrom) {
+    const formattedWaFrom = waFrom.startsWith("whatsapp:") ? waFrom : `whatsapp:${waFrom}`;
+    jobs.push(sendTwilioSingle(sid, authHeader, `whatsapp:+91${phone10}`, formattedWaFrom, "twilio_whatsapp", text));
+  }
+  return await Promise.all(jobs);
 }
 
 async function sendViaWhatsAppCloud(phone10, text, student, lesson) {
@@ -119,7 +130,7 @@ async function sendViaWhatsAppCloud(phone10, text, student, lesson) {
     };
 
   try {
-    const res = await fetch(`https://graph.facebook.com/v19.0/${encodeURIComponent(phoneId)}/messages`, {
+    const res = await fetchWithTimeout(`https://graph.facebook.com/v19.0/${encodeURIComponent(phoneId)}/messages`, {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${token}`,
@@ -141,17 +152,20 @@ async function sendViaWhatsAppCloud(phone10, text, student, lesson) {
 
 async function sendPhoneMessage({ phone, text, student, lesson }) {
   const phone10 = normalizeIndianMobile(phone);
-  if (!phone10) return { phone: "", ok: false, results: [], detail: "Invalid phone" };
+  if (!phone10) return { phone: "", attemptedAny: false, ok: false, results: [], detail: "Invalid phone" };
+
+  const [fastRes, twilioRes, waRes] = await Promise.all([
+    sendViaFast2Sms(phone10, text),
+    sendViaTwilio(phone10, text),
+    sendViaWhatsAppCloud(phone10, text, student, lesson)
+  ]);
 
   const results = [];
-  for (const fn of [
-    () => sendViaFast2Sms(phone10, text),
-    () => sendViaTwilio(phone10, text),
-    () => sendViaWhatsAppCloud(phone10, text, student, lesson)
-  ]) {
-    const r = await fn();
-    if (r.attempted) results.push(r);
+  if (fastRes && fastRes.attempted) results.push(fastRes);
+  if (Array.isArray(twilioRes)) {
+    for (const r of twilioRes) if (r && r.attempted) results.push(r);
   }
+  if (waRes && waRes.attempted) results.push(waRes);
 
   return {
     phone: phone10,
@@ -162,7 +176,7 @@ async function sendPhoneMessage({ phone, text, student, lesson }) {
 }
 
 async function sendEmailBackupAlert({ student, lesson, alertType, parentMobile }) {
-  if (!SMTP_USER || !process.env.SMTP_PASS || !student.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(student.email).trim())) {
+  if (!SMTP_USER || !process.env.SMTP_PASS || !isValidEmail(student.email)) {
     return { sent: false, reason: "Email transport or student email unavailable" };
   }
   const statusLabel = alertType === "not_viewed" ? "Not Opened Yet" : "Started But Not Completed";
@@ -222,12 +236,14 @@ async function dispatchStudentAndParentAlert({ student, lesson, alertType }) {
   ]);
 
   const anyGatewayConfigured = studentRes.attemptedAny || parentRes.attemptedAny;
-  const bothDelivered = Boolean(studentRes.ok && parentRes.ok);
+  const studentTargetOk = !studentMobile || studentRes.ok;
+  const parentTargetOk = !parentMobile || parentRes.ok;
+  const allTargetsDelivered = Boolean((studentMobile || parentMobile) && studentTargetOk && parentTargetOk);
   const partialDelivered = Boolean(studentRes.ok || parentRes.ok);
 
   let deliveryStatus = "queued_unconfigured";
   if (anyGatewayConfigured) {
-    deliveryStatus = bothDelivered ? "sent" : (partialDelivered ? "partial" : "failed");
+    deliveryStatus = allTargetsDelivered ? "sent" : (partialDelivered ? "partial" : (emailRes.sent ? "email_fallback" : "failed"));
   } else if (emailRes.sent) {
     deliveryStatus = "email_fallback";
   }
@@ -259,28 +275,21 @@ async function dispatchStudentAndParentAlert({ student, lesson, alertType }) {
  * for active students who have a verified parent number, avoiding duplicate alerts.
  */
 async function runIncompleteClassCheck({ dryRun = false, minAgeHours = 24 } = {}) {
-  const [sRes, lRes, pRes, logRes, dedupRes] = await Promise.all([
-    sbQuery("students?status=in.(active,verified)&select=*"),
-    sbQuery("lessons?order=id.desc&select=*"),
-    sbQuery("lesson_progress?select=*"),
-    sbQuery("class_alert_logs?order=id.desc&limit=100&select=*"),
-    sbQuery("class_alert_logs?order=id.desc&limit=5000&select=enrollment_id,lesson_id,alert_type")
+  const [students, lessons, progressRows, logRes] = await Promise.all([
+    sbSelectAll("students?status=in.(active,verified)&select=*"),
+    sbSelectAll("lessons?order=id.desc&select=*"),
+    sbSelectAll("lesson_progress?select=*"),
+    sbQuery("class_alert_logs?order=id.desc&limit=100&select=*")
   ]);
 
-  if (!sRes.ok) throw new Error(`Failed to fetch students for alert check (HTTP ${sRes.status}).`);
-  if (!lRes.ok) throw new Error(`Failed to fetch lessons for alert check (HTTP ${lRes.status}).`);
-  if (!pRes.ok) throw new Error(`Failed to fetch lesson progress for alert check (HTTP ${pRes.status}).`);
-
-  const students = (await sRes.json().catch(() => [])) || [];
-  const lessons = (await lRes.json().catch(() => [])) || [];
-  const progressRows = (await pRes.json().catch(() => [])) || [];
   const existingLogs = logRes.ok ? ((await logRes.json().catch(() => [])) || []) : [];
-  const dedupLogs = dedupRes.ok ? ((await dedupRes.json().catch(() => [])) || []) : existingLogs;
-
   const logsTableReady = logRes.ok;
   if (!dryRun && !logsTableReady) {
     throw new Error("Live alert dispatch aborted: class_alert_logs table is missing. Run supabase/add_parent_alerts.sql first to prevent duplicate notifications.");
   }
+  const dedupLogs = logsTableReady
+    ? await sbSelectAll("class_alert_logs?order=id.desc&select=enrollment_id,lesson_id,alert_type,delivery_status").catch(() => existingLogs)
+    : [];
   const hasParentColumn = students.length === 0 || Object.prototype.hasOwnProperty.call(students[0], "parent_mobile");
 
   // Map progress keyed by `${enrollment_id}:${lesson_id}`
@@ -290,9 +299,11 @@ async function runIncompleteClassCheck({ dryRun = false, minAgeHours = 24 } = {}
     progressMap.set(key, row);
   }
 
-  // Deduplication set over up to 5000 sent keys: `${enrollment_id}:${lesson_id}:${alert_type}`
+  // Deduplication set over delivered alerts: `${enrollment_id}:${lesson_id}:${alert_type}`
   const sentSet = new Set();
   for (const log of dedupLogs) {
+    const st = String(log.delivery_status || "").toLowerCase();
+    if (st === "failed" || st === "queued_unconfigured") continue;
     const key = `${String(log.enrollment_id).trim().toUpperCase()}:${log.lesson_id}:${log.alert_type}`;
     sentSet.add(key);
   }
@@ -301,6 +312,7 @@ async function runIncompleteClassCheck({ dryRun = false, minAgeHours = 24 } = {}
   const cutoffMs = nowMs - (Math.max(0, Number(minAgeHours) || 0) * 60 * 60 * 1000);
 
   const overdueLessons = lessons.filter(l => {
+    if (String(l.lesson_type || "").toLowerCase() === "live") return false;
     if (!l.created_at) return true;
     const t = new Date(l.created_at).getTime();
     return Number.isFinite(t) ? t <= cutoffMs : true;
@@ -347,21 +359,22 @@ async function runIncompleteClassCheck({ dryRun = false, minAgeHours = 24 } = {}
 
       if (!dryRun && (parentMob || studentMob)) {
         const dispatch = await dispatchStudentAndParentAlert({ student, lesson, alertType });
-        const logPayload = {
-          enrollment_id: student.enrollment_id,
-          lesson_id: lesson.id,
-          student_mobile: dispatch.studentMobile,
-          parent_mobile: dispatch.parentMobile,
-          alert_type: alertType,
-          channel: dispatch.channel,
-          delivery_status: dispatch.deliveryStatus,
-          provider_summary: dispatch.summary,
-          sent_at: new Date().toISOString()
-        };
-        if (logsTableReady) {
+        const succeeded = ["sent", "partial", "email_fallback"].includes(dispatch.deliveryStatus);
+        if (logsTableReady && succeeded) {
+          const logPayload = {
+            enrollment_id: student.enrollment_id,
+            lesson_id: lesson.id,
+            student_mobile: dispatch.studentMobile,
+            parent_mobile: dispatch.parentMobile,
+            alert_type: alertType,
+            channel: dispatch.channel,
+            delivery_status: dispatch.deliveryStatus,
+            provider_summary: dispatch.summary,
+            sent_at: new Date().toISOString()
+          };
           await sbWriteSchemaSafe("class_alert_logs", "POST", logPayload);
+          sentSet.add(dedupeKey);
         }
-        sentSet.add(dedupeKey);
         sentRecords.push({ ...item, delivery_status: dispatch.deliveryStatus, channel: dispatch.channel });
       }
     }

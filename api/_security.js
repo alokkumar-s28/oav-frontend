@@ -10,19 +10,28 @@ const STUDENT_SESSION_TTL_SEC = 7 * 24 * 60 * 60; // 7 days
 // Best-effort sliding window limiter for warm serverless instances
 const rateBuckets = new Map();
 const MAX_RATE_BUCKETS = 2000;
+let rateCleanupTick = 0;
 
 function allowRateLimit(req, bucketName, maxPerMinute = 30) {
+  const realIp = String(req.headers["x-real-ip"] || "").trim();
+  const vercelFwd = String(req.headers["x-vercel-forwarded-for"] || "").split(",")[0].trim();
   const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  const ip = fwd || req.socket?.remoteAddress || "unknown";
+  const ip = realIp || vercelFwd || fwd || req.socket?.remoteAddress || "unknown";
   const key = `${bucketName}:${ip}`;
   const now = Date.now();
   const windowMs = 60_000;
+  rateCleanupTick = (rateCleanupTick + 1) % 250;
 
-  if (rateBuckets.size > MAX_RATE_BUCKETS) {
+  if (rateCleanupTick === 0 || rateBuckets.size >= MAX_RATE_BUCKETS) {
     for (const [k, stamps] of rateBuckets.entries()) {
       const fresh = stamps.filter(t => now - t < windowMs);
       if (fresh.length === 0) rateBuckets.delete(k);
       else rateBuckets.set(k, fresh);
+    }
+    while (rateBuckets.size >= MAX_RATE_BUCKETS) {
+      const oldestKey = rateBuckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      rateBuckets.delete(oldestKey);
     }
   }
 
@@ -116,8 +125,8 @@ function parseCookies(req) {
 
 function isHttpsRequest(req) {
   const proto = String(req.headers["x-forwarded-proto"] || "").toLowerCase();
-  const host = String(req.headers.host || "");
-  return proto === "https" || (!host.startsWith("localhost") && !host.startsWith("127.0.0.1"));
+  const host = String(req.headers.host || "").toLowerCase();
+  return proto === "https" || (!host.startsWith("localhost") && !host.startsWith("127.0.0.1") && !host.startsWith("[::1]") && host !== "::1");
 }
 
 function buildCookieString(name, value, maxAgeSec, req) {
@@ -222,21 +231,25 @@ function parseJsonBody(req) {
     if (!text) return {};
     try {
       const parsed = JSON.parse(text);
-      return parsed && typeof parsed === "object" ? parsed : {};
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
     } catch {
       return null;
     }
   }
-  if (typeof raw === "object") return raw;
+  if (typeof raw === "object") {
+    return Array.isArray(raw) ? null : raw;
+  }
   if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return {};
     try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object" ? parsed : {};
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
     } catch {
       return null;
     }
   }
-  return {};
+  return null;
 }
 
 function clean(value, maxLen = 200) {
@@ -247,9 +260,26 @@ function stripNewlines(value, maxLen = 200) {
   return String(value ?? "").replace(/[\r\n\0]+/g, " ").trim().slice(0, maxLen);
 }
 
+function isValidEmail(raw) {
+  const email = stripNewlines(raw, 120).toLowerCase();
+  if (!email || email.length > 120) return false;
+  if (/[,;<>\"'\s\\]|\.\./.test(email)) return false;
+  const parts = email.split("@");
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (!local || local.length > 64 || !domain || domain.length > 100) return false;
+  if (local.startsWith(".") || local.endsWith(".")) return false;
+  return /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(local) &&
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(domain);
+}
+
 function normalizeIndianMobile(raw) {
-  const digits = String(raw || "").replace(/\D/g, "").slice(-10);
-  return /^[6-9]\d{9}$/.test(digits) ? digits : "";
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (/^[6-9]\d{9}$/.test(digits)) return digits;
+  if (/^0([6-9]\d{9})$/.test(digits)) return digits.slice(1);
+  if (/^91([6-9]\d{9})$/.test(digits)) return digits.slice(2);
+  if (/^0091([6-9]\d{9})$/.test(digits)) return digits.slice(4);
+  return "";
 }
 
 function normalizeGrade(raw) {
@@ -264,12 +294,28 @@ function normalizeEnrollmentId(raw) {
 }
 
 function isPrivateHost(hostname) {
-  const h = String(hostname || "").toLowerCase();
+  let h = String(hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
   if (!h) return true;
-  if (h === "localhost" || h === "::1" || h.endsWith(".local") || h.endsWith(".internal")) return true;
-  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h)) return true;
+  if (h.startsWith("::ffff:")) {
+    const mapped = h.slice(7);
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(mapped)) {
+      h = mapped;
+    } else {
+      const hexParts = mapped.split(":");
+      if (hexParts.length === 2) {
+        const hi = parseInt(hexParts[0], 16);
+        const lo = parseInt(hexParts[1], 16);
+        if (Number.isFinite(hi) && Number.isFinite(lo)) {
+          h = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+        }
+      }
+    }
+  }
+  if (h === "localhost" || h === "::1" || h === "::" || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".localhost")) return true;
+  if (/^0\./.test(h) || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h)) return true;
   if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
-  if (/^(fc|fd|fe80)/i.test(h)) return true;
+  if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return true;
+  if (/^(f[cd]|fe[89ab])/i.test(h)) return true;
   return false;
 }
 
@@ -291,7 +337,8 @@ function safeExternalHttpUrl(rawUrl, allowedHosts = null) {
 }
 
 function safeDriveAssetUrl(rawUrl) {
-  return safeExternalHttpUrl(rawUrl, ["drive.google.com", "googleusercontent.com", "docs.google.com"]);
+  const safe = safeExternalHttpUrl(rawUrl, ["drive.google.com", "googleusercontent.com", "docs.google.com"]);
+  return safe && safe.startsWith("https://") ? safe : "";
 }
 
 function validateImagePayload(dataUrl, maxBytes = 5 * 1024 * 1024) {
@@ -353,13 +400,48 @@ async function uploadToConfiguredDrive(payload) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15_000);
   try {
-    const driveRes = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ ...payload, secretKey }),
-      redirect: "follow",
-      signal: controller.signal
-    });
+    let targetUrl = webhookUrl;
+    let method = "POST";
+    let body = JSON.stringify({ ...payload, secretKey });
+    let headers = { "Content-Type": "text/plain;charset=utf-8" };
+    let driveRes = null;
+
+    for (let hop = 0; hop < 5; hop++) {
+      driveRes = await fetch(targetUrl, {
+        method,
+        headers,
+        body: method === "POST" ? body : undefined,
+        redirect: "manual",
+        signal: controller.signal
+      });
+      if (driveRes.status >= 300 && driveRes.status < 400) {
+        const loc = driveRes.headers.get("location");
+        if (!loc) {
+          return { attempted: true, ok: false, error: "Drive webhook redirect missing target location." };
+        }
+        const resolvedLoc = (() => {
+          try { return new URL(loc, targetUrl).href; } catch { return ""; }
+        })();
+        const safeLoc = safeExternalHttpUrl(resolvedLoc, ["script.google.com", "script.googleusercontent.com"]);
+        if (!safeLoc || !safeLoc.startsWith("https://")) {
+          return { attempted: true, ok: false, error: "Drive webhook redirected to an untrusted host." };
+        }
+        targetUrl = safeLoc;
+        if (driveRes.status !== 307 && driveRes.status !== 308) {
+          method = "GET";
+          body = undefined;
+          headers = {};
+        }
+        continue;
+      }
+      break;
+    }
+    if (!driveRes) {
+      return { attempted: true, ok: false, error: "Drive upload did not complete." };
+    }
+    if (driveRes.status >= 300 && driveRes.status < 400) {
+      return { attempted: true, ok: false, error: "Too many redirects from Google Drive webhook." };
+    }
     const text = await driveRes.text();
     let parsed = {};
     try {
@@ -412,6 +494,7 @@ module.exports = {
   parseJsonBody,
   clean,
   stripNewlines,
+  isValidEmail,
   normalizeIndianMobile,
   normalizeGrade,
   normalizeEnrollmentId,

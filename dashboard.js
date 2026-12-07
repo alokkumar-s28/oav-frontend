@@ -500,54 +500,43 @@ async function loadDashboardData() {
     currentPayments = data.payments || [];
     startSessionHeartbeat();
 
-    // Ensure persistent photo & parent contact restoration across refreshes and offline sessions
+    // Synchronize server student state to localStorage (never override authoritative server parent_mobile with stale cache)
     const enrollmentKey = String(currentStudent.enrollment_id || "").trim().toUpperCase();
     let localSaved = {};
     try {
         const parsedLocal = JSON.parse(localStorage.getItem('oav_current_student') || '{}');
-        if (parsedLocal && typeof parsedLocal === 'object') localSaved = parsedLocal;
+        if (parsedLocal && typeof parsedLocal === 'object' && String(parsedLocal.enrollment_id || "").trim().toUpperCase() === enrollmentKey) {
+            localSaved = parsedLocal;
+        } else {
+            localStorage.removeItem('oav_current_student');
+        }
     } catch (_) {
         localSaved = {};
     }
-    const localPhoto = localStorage.getItem(`oav_student_photo_${enrollmentKey}`) || localSaved.photo;
-    const savedParentRaw = enrollmentKey ? localStorage.getItem(`oav_parent_contact_${enrollmentKey}`) : null;
-    if (!hasValidParentNumber(currentStudent)) {
-        try {
-            const parsedParent = savedParentRaw ? JSON.parse(savedParentRaw) : null;
-            const candidateMob = (parsedParent && parsedParent.parent_mobile) || (String(localSaved.enrollment_id || "").trim().toUpperCase() === enrollmentKey ? localSaved.parent_mobile : "");
-            const candidateName = (parsedParent && parsedParent.parent_name) || localSaved.parent_name || "";
-            const normCand = normalizeIndianMobile(candidateMob);
-            if (normCand && normCand !== normalizeIndianMobile(currentStudent.mobile)) {
-                currentStudent.parent_mobile = normCand;
-                if (candidateName && !currentStudent.parent_name) currentStudent.parent_name = candidateName;
-                syncStudentLocalStorage();
-            }
-        } catch (_) { }
-    } else {
-        syncStudentLocalStorage();
+    syncStudentLocalStorage();
+
+    const localPhoto = (enrollmentKey ? localStorage.getItem(`oav_student_photo_${enrollmentKey}`) : "") || localSaved.photo || "";
+    const effectivePhoto = currentStudent.drive_photo_url || currentStudent.photo || localPhoto;
+    if (!currentStudent.photo && effectivePhoto) {
+        currentStudent.photo = effectivePhoto;
     }
 
-    if (!currentStudent.photo && localPhoto) {
-        currentStudent.photo = localPhoto;
-    }
-
-    if (currentStudent.photo) {
-        if (enrollmentKey) localStorage.setItem(`oav_student_photo_${enrollmentKey}`, currentStudent.photo);
-        localSaved.photo = currentStudent.photo;
-        localStorage.setItem('oav_current_student', JSON.stringify({ ...localSaved, ...currentStudent }));
+    if (effectivePhoto && enrollmentKey) {
+        try { localStorage.setItem(`oav_student_photo_${enrollmentKey}`, effectivePhoto); } catch (_) {}
     }
 
     // Render Student Photo (Avatar & ID Card)
-    renderStudentPhoto(currentStudent.photo);
+    renderStudentPhoto(effectivePhoto);
 
     // Title & Header
-    document.title = `${currentStudent.full_name} | OAV Mantra Dashboard`;
-    document.getElementById("studentNameDisplay").textContent = currentStudent.full_name;
+    const safeName = String(currentStudent.full_name || "Student").trim();
+    document.title = `${safeName} | OAV Mantra Dashboard`;
+    document.getElementById("studentNameDisplay").textContent = safeName;
     document.getElementById("studentIdDisplay").textContent = currentStudent.enrollment_id;
     const rollDisp = document.getElementById("studentRollDisplay");
     if (rollDisp) rollDisp.textContent = getStudentRollNo(currentStudent);
-    document.getElementById("studentClassDisplay").textContent = `Class ${currentStudent.student_class} (${currentStudent.school_type || 'OAV'})`;
-    document.getElementById("studentDistrictDisplay").textContent = `${currentStudent.city}`;
+    document.getElementById("studentClassDisplay").textContent = `Class ${currentStudent.student_class || 'VI'} (${currentStudent.school_type || 'OAV'})`;
+    document.getElementById("studentDistrictDisplay").textContent = `${currentStudent.city || ''}`;
 
 
     // Study Room CTA
@@ -577,7 +566,7 @@ async function loadDashboardData() {
     } else {
         courseListEl.innerHTML = `
             <div style="background:#fffbeb; padding:16px; border-radius:10px; border-left:4px solid #f59e0b; color:#92400e;">
-                <strong>Payment Verification in Progress:</strong> Your Class ${currentStudent.student_class} subjects will appear here as soon as your payment is verified.
+                <strong>Payment Verification in Progress:</strong> Your Class ${escapeHtml(normalizedGrade)} subjects will appear here as soon as your payment is verified.
             </div>
         `;
     }
@@ -596,10 +585,10 @@ async function loadDashboardData() {
     payBox.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
             <span style="font-weight:700; font-size:0.95rem;">Fee Status</span>
-            <span class="status-pill ${statusClass}">${statusLabel}</span>
+            <span class="status-pill ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span>
         </div>
         <div style="font-size:0.9rem; color:#64748b; line-height:1.6;">
-            <strong>Amount:</strong> ₹${paymentInfo.amount || 500} (${paymentInfo.payment_method || 'UPI'})<br>
+            <strong>Amount:</strong> ₹${escapeHtml(paymentInfo.amount || 500)} (${escapeHtml(paymentInfo.payment_method || 'UPI')})<br>
             <strong>Txn ID:</strong> <span style="font-family:monospace;">${escapeHtml(paymentInfo.transaction_id || 'Submitted')}</span><br>
             <strong>Date:</strong> ${escapeHtml(paymentInfo.payment_date || 'Today')}
         </div>
@@ -679,9 +668,21 @@ function renderStudentPhoto(rawPhotoData) {
     const isSafeDataImg = photoData.startsWith("data:image/") && !photoData.toLowerCase().startsWith("data:image/svg");
     if (photoData && (isSafeDataImg || /^https?:\/\//i.test(photoData) || photoData.startsWith("/"))) {
         if (avatarEl) {
-            avatarEl.innerHTML = `<img src="${escapeHtml(photoData)}" alt="Profile" style="width:100%; height:100%; border-radius:50%; object-fit:cover; display:block;">`;
+            avatarEl.innerHTML = '';
+            const avImg = document.createElement('img');
+            avImg.src = photoData;
+            avImg.alt = 'Profile';
+            avImg.style.cssText = 'width:100%; height:100%; border-radius:50%; object-fit:cover; display:block;';
+            avImg.onerror = () => {
+                if (avImg.parentNode) avImg.parentNode.innerHTML = '<i class="fas fa-user-graduate"></i>';
+            };
+            avatarEl.appendChild(avImg);
         }
         if (photoImg) {
+            photoImg.onerror = () => {
+                photoImg.style.display = 'none';
+                if (photoIcon) photoIcon.style.display = 'inline-block';
+            };
             photoImg.src = photoData;
             photoImg.style.display = "block";
         }
@@ -739,6 +740,7 @@ function compressImage(file, maxSize = 720, quality = 0.92) {
 function setupEventListeners() {
     // Student Photo Upload
     const photoInput = document.getElementById("studentPhotoInput");
+    const photoLabel = document.querySelector('label[for="studentPhotoInput"]');
     if (photoInput) {
         photoInput.addEventListener("change", async (e) => {
             const file = e.target.files && e.target.files[0];
@@ -746,12 +748,28 @@ function setupEventListeners() {
 
             if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type.toLowerCase())) {
                 alert("Please select a valid image file (JPG, PNG, or WebP).");
+                photoInput.value = "";
+                return;
+            }
+            if (file.size > 5 * 1024 * 1024) {
+                alert("Image exceeds maximum 5 MB limit.");
+                photoInput.value = "";
                 return;
             }
 
+            const origLabelHtml = photoLabel ? photoLabel.innerHTML : "";
+            if (photoLabel) {
+                photoLabel.style.pointerEvents = "none";
+                photoLabel.style.opacity = "0.75";
+                photoLabel.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading Photo...';
+            }
+
             try {
-                // High-definition, crystal-clear student photo (720px @ 92% quality)
-                const highQualityPhoto = await compressImage(file, 720, 0.92);
+                // High-definition student photo (720px @ 92% quality, auto-stepped down if exceeding payload budget)
+                let highQualityPhoto = await compressImage(file, 720, 0.92);
+                if (highQualityPhoto.length > 3_200_000) {
+                    highQualityPhoto = await compressImage(file, 540, 0.82);
+                }
 
                 const res = await fetch(`${API_BASE}/api/student/photo`, {
                     method: "POST",
@@ -778,7 +796,7 @@ function setupEventListeners() {
                     if (enrollmentKey) {
                         localStorage.setItem(`oav_student_photo_${enrollmentKey}`, savedPhoto);
                     }
-                    localStorage.setItem("oav_current_student", JSON.stringify(currentStudent));
+                    syncStudentLocalStorage();
                 }
 
                 if (data.driveUploaded) {
@@ -789,6 +807,13 @@ function setupEventListeners() {
             } catch (err) {
                 console.error("Photo upload error:", err);
                 alert("Failed to upload photo: " + (err.message || "Please try another image."));
+            } finally {
+                photoInput.value = "";
+                if (photoLabel) {
+                    photoLabel.style.pointerEvents = "";
+                    photoLabel.style.opacity = "";
+                    photoLabel.innerHTML = origLabelHtml;
+                }
             }
         });
     }
@@ -798,12 +823,19 @@ function setupEventListeners() {
     if (logoutBtn) {
         logoutBtn.addEventListener("click", async () => {
             stopSessionHeartbeat();
+            const cleanId = String((currentStudent && currentStudent.enrollment_id) || "").trim().toUpperCase();
             try {
                 await fetch(`${API_BASE}/api/student/logout`, { method: "POST", credentials: "include" });
             } catch (e) { }
-            localStorage.removeItem('oav_current_student');
-            localStorage.removeItem('oav_student_session');
-            localStorage.removeItem('oav_current_enrollment');
+            try {
+                localStorage.removeItem('oav_current_student');
+                localStorage.removeItem('oav_student_session');
+                localStorage.removeItem('oav_current_enrollment');
+                if (cleanId) {
+                    localStorage.removeItem(`oav_student_photo_${cleanId}`);
+                    localStorage.removeItem(`oav_parent_contact_${cleanId}`);
+                }
+            } catch (_) { }
             window.location.replace("login.html?logout=true");
         });
     }
@@ -832,7 +864,8 @@ function setupEventListeners() {
             }
             document.getElementById("idCardDistrict").textContent = currentStudent.city;
             document.getElementById("idCardSchool").textContent = currentStudent.school || "State / Private School";
-            renderStudentPhoto(currentStudent.photo);
+            const safeCardPhoto = currentStudent.drive_photo_url || currentStudent.photo || "";
+            renderStudentPhoto(safeCardPhoto);
             idModal.classList.add("active");
         });
     }

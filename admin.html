@@ -357,12 +357,15 @@
             color: #166534;
         }
 
-        .status-badge.pending_verification {
+        .status-badge.pending_verification,
+        .status-badge.payment_review,
+        .status-badge.pending_payment {
             background: #fef3c7;
             color: #92400e;
         }
 
-        .status-badge.rejected {
+        .status-badge.rejected,
+        .status-badge.suspended {
             background: #fee2e2;
             color: #991b1b;
         }
@@ -693,7 +696,7 @@
     <header class="admin-nav">
         <div class="container admin-nav-container">
             <div style="display:flex; align-items:center; gap:12px;">
-                <a href="index.html" style="text-decoration:none;">
+                <a href="index.html?home=1" style="text-decoration:none;">
                     <img src="OAV LOGO.png?v=5.1" alt="OAV Mantra Logo" height="48"
                         style="height:48px; width:auto; border-radius:8px; filter:drop-shadow(0 2px 6px rgba(245,158,11,0.25));">
                 </a>
@@ -727,7 +730,7 @@
                         style="color:#ffffff; text-decoration:none; font-size:0.8rem; font-weight:700; padding:2px 6px; border-radius:4px; background:rgba(255,255,255,0.12);"
                         title="Check Class X Study Page">X</a>
                 </div>
-                <a href="index.html" style="color:#cbd5e1; text-decoration:none; font-size:0.9rem; font-weight:600;">
+                <a href="index.html?home=1" style="color:#cbd5e1; text-decoration:none; font-size:0.9rem; font-weight:600;">
                     <i class="fas fa-home"></i> Home
                 </a>
                 <button id="adminLockBtn" class="btn-admin"
@@ -1176,10 +1179,22 @@
                         student
                         dashboard and homepage banner ticker in real time.</p>
                     <form id="broadcastForm">
-                        <div style="margin-bottom:16px;">
-                            <label style="display:block; font-weight:700; margin-bottom:6px;">Notice Title *</label>
-                            <input type="text" id="noticeTitle" class="search-box" style="width:100%;"
-                                placeholder="e.g. Class X Mathematics Live Class Scheduled for 6 PM" required>
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:16px;">
+                            <div>
+                                <label style="display:block; font-weight:700; margin-bottom:6px;">Notice Title *</label>
+                                <input type="text" id="noticeTitle" class="search-box" style="width:100%;"
+                                    placeholder="e.g. Class X Mathematics Live Class Scheduled for 6 PM" required>
+                            </div>
+                            <div>
+                                <label style="display:block; font-weight:700; margin-bottom:6px;">Notice Type</label>
+                                <select id="noticeType" class="filter-select" style="width:100%;">
+                                    <option value="general">General Notice</option>
+                                    <option value="urgent">Urgent Alert</option>
+                                    <option value="exam">Exam / Test</option>
+                                    <option value="live">Live Class Schedule</option>
+                                    <option value="holiday">Holiday Notice</option>
+                                </select>
+                            </div>
                         </div>
                         <div style="margin-bottom:20px;">
                             <label style="display:block; font-weight:700; margin-bottom:6px;">Notice Message Details
@@ -1192,6 +1207,7 @@
                             <i class="fas fa-paper-plane"></i> Publish Live Announcement
                         </button>
                     </form>
+                    <div id="adminAnnouncementsList" style="margin-top:26px;"></div>
                 </div>
 
                 <!-- Google Drive Cloud Section (Hidden by default) -->
@@ -1464,8 +1480,8 @@
     </div>
 
 
-    <script src="supabase-client.js?v=7.0"></script>
-    <script src="admin.js?v=7.2"></script>
+    <script src="supabase-client.js?v=7.1"></script>
+    <script src="admin.js?v=7.3"></script>
 </body>
 
 </html>

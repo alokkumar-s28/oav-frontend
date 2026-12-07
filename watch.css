@@ -37,6 +37,7 @@ html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
     overflow-x: hidden;
+    overflow-x: clip;
 }
 
 body.watch-body {
@@ -47,6 +48,7 @@ body.watch-body {
     display: flex;
     flex-direction: column;
     overflow-x: hidden;
+    overflow-x: clip;
     line-height: 1.5;
 }
 
@@ -1578,5 +1580,44 @@ body.watch-body {
     .watch-btn {
         padding: 6px 10px;
         font-size: 0.76rem;
+    }
+}
+
+@media print {
+    html,
+    body.watch-body {
+        height: auto !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    body.watch-body > *:not(#watchNoteModal) {
+        display: none !important;
+    }
+
+    #watchNoteModal {
+        position: static !important;
+        display: block !important;
+        background: #ffffff !important;
+        padding: 16px !important;
+        margin: 0 !important;
+    }
+
+    .watch-note-modal-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        max-height: none !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+    }
+
+    .watch-note-modal-close,
+    .watch-note-modal-footer {
+        display: none !important;
     }
 }

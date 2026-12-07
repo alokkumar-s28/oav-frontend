@@ -17,10 +17,13 @@
     let classNotes = [];
     let completedLessonIds = new Set();
     let currentActiveLesson = null;
+    let currentStudentId = "";
     let activeSubject = "All";
     let searchQuery = "";
     let streamAltIndex = 0;
     let autoplayEnabled = true;
+    const quizAnsweredState = {};
+    let quizSubmittedToServer = false;
 
     // Subject theme palettes for dynamic ambient cinema lighting
     const subjectThemes = {
@@ -151,7 +154,7 @@
     }
 
     function escapeHtml(text) {
-        if (!text) return "";
+        if (text === null || text === undefined) return "";
         return String(text)
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;")
@@ -312,7 +315,19 @@
 
             const viewport = document.getElementById("watchViewport");
             const watchTitle = document.getElementById("watchTitle");
+            const gradeBadge = document.getElementById("watchGradeBadge");
+            const subBadge = document.getElementById("watchSubjectBadge");
+            const descText = document.getElementById("watchDescText");
+            const track = document.getElementById("watchVideosGrid");
+            const notesHub = document.getElementById("watchNotesHub");
+            const quizHub = document.getElementById("watchQuizHub");
+            if (gradeBadge) gradeBadge.textContent = "Class " + targetGrade;
+            if (subBadge) subBadge.textContent = "Locked Content";
             if (watchTitle) watchTitle.textContent = `Class ${targetGrade} Video Lectures`;
+            if (descText) descText.textContent = "Log in with your verified Student Enrollment ID to unlock video lectures, notes, and chapter quizzes.";
+            if (track) track.innerHTML = `<div style="text-align:center; padding:28px 16px; color:#94a3b8;"><i class="fas fa-lock" style="font-size:1.6rem; color:#ef4444; margin-bottom:8px;"></i><p style="color:#f8fafc; font-weight:700;">Playlist Locked</p><p style="font-size:0.82rem;">Please sign in as a Class ${escapeHtml(targetGrade)} student.</p></div>`;
+            if (notesHub) notesHub.innerHTML = `<p style="color:#94a3b8; font-size:0.86rem;">Study notes unlock after login.</p>`;
+            if (quizHub) quizHub.innerHTML = `<p style="color:#94a3b8; font-size:0.86rem;">Chapter quiz unlocks after login.</p>`;
             if (viewport) {
                 viewport.classList.add("is-gate-active");
                 viewport.innerHTML = `
@@ -345,6 +360,7 @@
                 statusBadge.style.background = "#f59e0b";
             }
         } else if (access.student) {
+            currentStudentId = String(access.student.enrollment_id || "").trim().toUpperCase();
             let watchHeartbeatTimer = null;
             const ping = async () => {
                 if (document.visibilityState === "hidden") return;
@@ -466,6 +482,7 @@
     const viewedLessonTrackSet = new Set();
     function playActiveLesson(lesson) {
         if (!lesson) return;
+        streamAltIndex = 0;
         currentActiveLesson = lesson;
         currentLessonId = lesson.id;
         if (lesson.id && !viewedLessonTrackSet.has(String(lesson.id))) {
@@ -638,7 +655,7 @@
     function updateProgressWidget() {
         const recorded = classLessons.filter(l => l.lesson_type !== 'live');
         const total = recorded.length;
-        const done = completedLessonIds.size;
+        const done = recorded.filter(l => completedLessonIds.has(l.id)).length;
         const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
 
         const fill = document.getElementById("playlistProgressFill");
@@ -697,12 +714,12 @@
         if (!frame) return;
 
         streamAltIndex = (streamAltIndex + 1) % 3;
-        if (streamAltIndex === 0) {
-            frame.src = `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1&fs=1&enablejsapi=1`;
-        } else if (streamAltIndex === 1) {
-            frame.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1&fs=1`;
+        if (streamAltIndex === 1) {
+            frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?autoplay=1&rel=0&playsinline=1&fs=1&enablejsapi=1`;
+        } else if (streamAltIndex === 2) {
+            frame.src = `https://www.youtube.com/embed/${encodeURIComponent(ytId)}?feature=oembed&autoplay=1&fs=1`;
         } else {
-            frame.src = `https://www.youtube.com/embed/${ytId}?feature=oembed&autoplay=1&fs=1`;
+            frame.src = `https://www.youtube.com/embed/${encodeURIComponent(ytId)}?autoplay=1&rel=0&playsinline=1&fs=1&enablejsapi=1`;
         }
     }
 
@@ -712,12 +729,14 @@
                 title: document.title,
                 url: window.location.href
             }).catch(() => { });
-        } else {
+        } else if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
             navigator.clipboard.writeText(window.location.href).then(() => {
                 alert("Video link copied to clipboard!");
             }).catch(() => {
                 prompt("Copy video link:", window.location.href);
             });
+        } else {
+            prompt("Copy video link:", window.location.href);
         }
     }
 
@@ -795,7 +814,9 @@
         const status = document.getElementById("scratchpadSaveStatus");
         if (!textarea) return;
 
-        const storageKey = `oav_student_notes_${targetGrade}`;
+        const storageKey = currentStudentId
+            ? `oav_student_notes_${currentStudentId}_${targetGrade}`
+            : `oav_student_notes_${targetGrade}`;
         textarea.value = localStorage.getItem(storageKey) || "";
 
         let timeout = null;
@@ -948,16 +969,17 @@
                         <div class="notes-item-sub">${escapeHtml(note.subject || 'Class ' + targetGrade)} · Revision Material</div>
                     </div>
                 </div>
-                <div>
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                     ${safeFileUrl ? `
                         <a href="${escapeHtml(safeFileUrl)}" target="_blank" rel="noopener" class="watch-btn watch-btn-room">
                             <i class="fas fa-file-download"></i> PDF
                         </a>
-                    ` : `
+                    ` : ''}
+                    ${(!safeFileUrl || (note.content && String(note.content).trim())) ? `
                         <button type="button" onclick="window.watchPlayer.openNoteModal(${note.id})" class="watch-btn watch-btn-subtle">
                             <i class="fas fa-book-open"></i> Read
                         </button>
-                    `}
+                    ` : ''}
                 </div>
             </div>
         `;
@@ -968,6 +990,8 @@
         const quizHub = document.getElementById("watchQuizHub");
         if (!quizHub) return;
 
+        Object.keys(quizAnsweredState).forEach(k => delete quizAnsweredState[k]);
+        quizSubmittedToServer = false;
         const bank = quizBanks[targetGrade] || quizBanks['VI'];
         quizHub.innerHTML = bank.map((item, qIdx) => `
             <div class="quiz-card" id="quiz-card-${qIdx}">
@@ -982,16 +1006,19 @@
                 </div>
                 <div class="quiz-exp-box" id="quiz-exp-${qIdx}" style="display:none;"></div>
             </div>
-        `).join('');
+        `).join('') + `<div id="watchQuizSummary" style="margin-top:14px;"></div>`;
     }
 
-    function answerQuiz(qIdx, selectedOptIdx) {
+    async function answerQuiz(qIdx, selectedOptIdx) {
         const bank = quizBanks[targetGrade] || quizBanks['VI'];
         const item = bank[qIdx];
-        if (!item) return;
+        if (!item || Object.prototype.hasOwnProperty.call(quizAnsweredState, qIdx)) return;
 
         const card = document.getElementById(`quiz-card-${qIdx}`);
         if (!card) return;
+
+        const isRight = selectedOptIdx === item.ans;
+        quizAnsweredState[qIdx] = isRight ? 1 : 0;
 
         const buttons = card.querySelectorAll(".quiz-opt-btn");
         buttons.forEach((btn, idx) => {
@@ -1005,12 +1032,36 @@
 
         const expBox = document.getElementById(`quiz-exp-${qIdx}`);
         if (expBox) {
-            const isRight = selectedOptIdx === item.ans;
             expBox.innerHTML = `
                 <strong style="color:${isRight ? '#10b981' : '#ef4444'};">${isRight ? '✓ Correct Answer!' : '✗ Incorrect'}</strong>
                 <p style="margin-top:4px;">${escapeHtml(item.exp)}</p>
             `;
             expBox.style.display = "block";
+        }
+
+        if (!quizSubmittedToServer && Object.keys(quizAnsweredState).length === bank.length) {
+            quizSubmittedToServer = true;
+            const total = bank.length;
+            const score = Object.values(quizAnsweredState).reduce((a, b) => a + b, 0);
+            const pct = Math.round((score / total) * 100);
+            const sumEl = document.getElementById("watchQuizSummary");
+            if (sumEl) {
+                sumEl.innerHTML = `<div style="background:rgba(16,185,129,0.12); border:1px solid #10b981; border-radius:10px; padding:12px 14px; color:#f8fafc; font-size:0.9rem;"><strong>Quiz Complete:</strong> ${score}/${total} (${pct}%) <span id="watchQuizSaveStatus" style="color:#94a3b8;">Saving score...</span></div>`;
+            }
+            try {
+                const subName = (currentActiveLesson && currentActiveLesson.subject) || "Comprehensive";
+                const r = await fetch(`${API_BASE}/api/quiz`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ subject: subName, score, total })
+                });
+                const stEl = document.getElementById("watchQuizSaveStatus");
+                if (stEl) {
+                    stEl.textContent = r.ok ? "✓ Saved to Dashboard" : "• Practice Mode (Not Saved)";
+                    stEl.style.color = r.ok ? "#34d399" : "#94a3b8";
+                }
+            } catch (_) { }
         }
     }
 
@@ -1032,12 +1083,22 @@
         if (modal) modal.style.display = "flex";
         document.body.style.overflow = "hidden";
 
+        const escHandler = (e) => {
+            if (e.key === "Escape") closeFunc();
+        };
         const closeFunc = () => {
             if (modal) modal.style.display = "none";
             document.body.style.overflow = "auto";
+            document.removeEventListener("keydown", escHandler);
         };
         if (closeBtn) closeBtn.onclick = closeFunc;
         if (doneBtn) doneBtn.onclick = closeFunc;
+        if (modal) {
+            modal.onclick = (e) => {
+                if (e.target === modal) closeFunc();
+            };
+        }
+        document.addEventListener("keydown", escHandler);
     }
 
     function selectLesson(id) {

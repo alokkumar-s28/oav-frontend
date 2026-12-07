@@ -1,7 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
-const { getSupabaseKey, sbSelect, sbQuery, sbWriteSchemaSafe } = require("./_supabase");
+const { getSupabaseKey, sbSelect, sbSelectAll, sbQuery, sbWriteSchemaSafe } = require("./_supabase");
 const { sendAdminNotificationEmail } = require("./_mailer");
 const { resolveSessionStudent } = require("./_session");
 const {
@@ -13,6 +13,7 @@ const {
   clearStudentCookie,
   parseJsonBody,
   clean,
+  isValidEmail,
   normalizeIndianMobile,
   normalizeGrade,
   normalizeEnrollmentId,
@@ -55,7 +56,12 @@ const FALLBACK_COURSES = {
 };
 
 function extractRoute(req) {
-  const urlObj = new URL(req.url, "http://localhost");
+  let urlObj;
+  try {
+    urlObj = new URL(req.url || "/", "http://localhost");
+  } catch {
+    urlObj = new URL("/", "http://localhost");
+  }
   const fromQuery = String((req.query && req.query.route) || urlObj.searchParams.get("route") || "").trim();
   const raw = fromQuery || urlObj.pathname.replace(/^\/api\/?/, "");
   return { route: raw.replace(/^\/+|\/+$/g, ""), urlObj };
@@ -103,15 +109,17 @@ module.exports = async function handler(req, res) {
   try {
     // 1. Health Check
     if (route === "health" && method === "GET") {
+      if (!enforceRateLimit(req, res, "portal_health", 60)) return;
       const dbConfigured = Boolean(getSupabaseKey());
       const adminConfigured = Boolean(getAdminToken());
       const sessionSecretConfigured = Boolean(getSessionSecret("student"));
+      const adminOk = isAdminRequest(req);
       let dbReachable = null;
       let dbError = null;
       if (urlObj.searchParams.get("check") === "db") {
         if (!dbConfigured) {
           dbReachable = false;
-          dbError = "SUPABASE_SERVICE_ROLE_KEY is missing in environment variables.";
+          dbError = "Database credentials are not configured on the server.";
         } else {
           try {
             await sbSelect("students?select=enrollment_id&limit=1");
@@ -128,16 +136,17 @@ module.exports = async function handler(req, res) {
         dbConfigured,
         adminConfigured,
         sessionSecretConfigured,
-        ...(dbReachable !== null ? { dbReachable, ...(dbError ? { dbError } : {}) } : {}),
+        ...(dbReachable !== null ? { dbReachable, ...(adminOk && dbError ? { dbError } : {}) } : {}),
         timestamp: new Date().toISOString()
       });
     }
 
     // 2. Public Aggregate Platform Stats (zero PII returned)
     if (route === "stats" && method === "GET") {
+      if (!enforceRateLimit(req, res, "portal_stats", 30)) return;
       const [rows, lessonRows] = await Promise.all([
-        sbSelect("students?select=city&limit=10000"),
-        sbSelect("lessons?select=id&limit=10000").catch(() => null)
+        sbSelectAll("students?select=city"),
+        sbSelectAll("lessons?select=id").catch(() => null)
       ]);
       const districtSet = new Set();
       for (const r of rows) {
@@ -157,6 +166,7 @@ module.exports = async function handler(req, res) {
 
     // 3. Public Active Announcements
     if (route === "announcements" && method === "GET") {
+      if (!enforceRateLimit(req, res, "portal_announcements", 60)) return;
       const announcements = await sbSelect(
         "announcements?is_active=eq.true&order=created_at.desc&limit=10&select=id,title,message,type,created_at"
       );
@@ -181,7 +191,7 @@ module.exports = async function handler(req, res) {
       if (!mobile) {
         return res.status(400).json({ error: "Please enter a valid 10-digit Indian mobile number starting with 6-9." });
       }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (!isValidEmail(email)) {
         return res.status(400).json({ error: "Please enter a valid email address." });
       }
       if (!student_class) {
@@ -215,11 +225,14 @@ module.exports = async function handler(req, res) {
           { full_name, email, student_class, school_type, city, school: school || "General School" }
         ).catch(() => null);
 
-        sendAdminNotificationEmail({
-          eventType: "student_enrollment",
-          student: { enrollmentId: pendingMatch.enrollment_id, name: full_name, mobile, email, class: student_class, city, school },
-          clientIp: getClientIp(req)
-        }).catch(() => { });
+        await Promise.race([
+          sendAdminNotificationEmail({
+            eventType: "student_enrollment",
+            student: { enrollmentId: pendingMatch.enrollment_id, name: full_name, mobile, email, class: student_class, city, school },
+            clientIp: getClientIp(req)
+          }).catch(() => { }),
+          new Promise(r => setTimeout(r, 1500))
+        ]);
 
         return res.status(200).json({
           success: true,
@@ -271,11 +284,14 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: errMsg || "Enrollment submission failed." });
       }
 
-      sendAdminNotificationEmail({
-        eventType: "student_enrollment",
-        student: { enrollmentId: enrollment_id, name: full_name, mobile, email, class: student_class, city, school },
-        clientIp: getClientIp(req)
-      }).catch(() => { });
+      await Promise.race([
+        sendAdminNotificationEmail({
+          eventType: "student_enrollment",
+          student: { enrollmentId: enrollment_id, name: full_name, mobile, email, class: student_class, city, school },
+          clientIp: getClientIp(req)
+        }).catch(() => { }),
+        new Promise(r => setTimeout(r, 1500))
+      ]);
 
       return res.status(201).json({ success: true, enrollmentId: enrollment_id });
     }
@@ -300,6 +316,16 @@ module.exports = async function handler(req, res) {
       if (stLower === "active" || stLower === "verified") {
         return res.status(409).json({
           error: "This account is already verified and active. Duplicate payment submission is blocked for your protection."
+        });
+      }
+      if (stLower === "payment_review" || stLower === "pending_verification") {
+        return res.status(409).json({
+          error: "Your payment proof is already submitted and awaiting verification."
+        });
+      }
+      if (stLower === "suspended" || stLower === "rejected") {
+        return res.status(403).json({
+          error: "Payment cannot be submitted for a suspended or rejected enrollment. Contact +91 89175 31123."
         });
       }
 
@@ -381,25 +407,31 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to record payment proof." });
       }
 
-      await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(enrollment_id)}`, {
+      const stPatch = await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(enrollment_id)}`, {
         method: "PATCH",
         body: JSON.stringify({ status: "payment_review" })
       });
+      if (!stPatch.ok) {
+        return res.status(500).json({ error: "Payment saved, but failed to update enrollment status to payment_review." });
+      }
 
-      sendAdminNotificationEmail({
-        eventType: "payment_submitted",
-        student: { enrollmentId: enrollment_id, name: student.full_name, class: student.student_class },
-        payment: {
-          enrollmentId: enrollment_id,
-          studentName: student.full_name,
-          transactionId: txnToSave,
-          hasScreenshot: Boolean(validatedImg || driveFileUrl),
-          driveFileUrl,
-          paymentDate,
-          paymentMethod
-        },
-        clientIp: getClientIp(req)
-      }).catch(() => { });
+      await Promise.race([
+        sendAdminNotificationEmail({
+          eventType: "payment_submitted",
+          student: { enrollmentId: enrollment_id, name: student.full_name, class: student.student_class },
+          payment: {
+            enrollmentId: enrollment_id,
+            studentName: student.full_name,
+            transactionId: txnToSave,
+            hasScreenshot: Boolean(validatedImg || driveFileUrl),
+            driveFileUrl,
+            paymentDate,
+            paymentMethod
+          },
+          clientIp: getClientIp(req)
+        }).catch(() => { }),
+        new Promise(r => setTimeout(r, 1500))
+      ]);
 
       return res.status(200).json({
         success: true,
@@ -436,7 +468,11 @@ module.exports = async function handler(req, res) {
         if (!student) return;
       }
 
-      const requestedGrade = normalizeGrade(urlObj.searchParams.get("class"));
+      const rawClassParam = urlObj.searchParams.get("class");
+      if (rawClassParam !== null && rawClassParam.trim() !== "" && !normalizeGrade(rawClassParam)) {
+        return res.status(400).json({ error: "Invalid class selected (VI to X required)." });
+      }
+      const requestedGrade = normalizeGrade(rawClassParam);
       const studentGrade = student ? normalizeGrade(student.student_class) : "";
       if (student && requestedGrade && studentGrade && requestedGrade !== studentGrade) {
         return res.status(403).json({
@@ -445,17 +481,17 @@ module.exports = async function handler(req, res) {
       }
 
       const targetGrade = (adminOk ? requestedGrade : studentGrade) || "VI";
-      const lessons = await sbSelect(
+      const lessons = await sbSelectAll(
         `lessons?student_class=eq.${encodeURIComponent(targetGrade)}&order=position.asc,id.asc&select=id,course_id,student_class,subject,title,video_url,duration_minutes,lesson_type,description,position,created_at`
       );
 
       let completedSet = new Set();
       if (student) {
-        const progRows = await sbSelect(
+        const progRows = await sbSelectAll(
           `lesson_progress?enrollment_id=eq.${encodeURIComponent(student.enrollment_id)}&select=lesson_id,status,completed_at`
         ).catch(() => []);
         for (const row of progRows) {
-          if (row.status === "completed" || (row.status !== "viewed" && row.completed_at)) {
+          if (row.status === "completed" || (row.status !== "viewed" && Boolean(row.completed_at))) {
             completedSet.add(Number(row.lesson_id));
           }
         }
@@ -478,7 +514,11 @@ module.exports = async function handler(req, res) {
         if (!student) return;
       }
 
-      const requestedGrade = normalizeGrade(urlObj.searchParams.get("class"));
+      const rawClassParam = urlObj.searchParams.get("class");
+      if (rawClassParam !== null && rawClassParam.trim() !== "" && !normalizeGrade(rawClassParam)) {
+        return res.status(400).json({ error: "Invalid class selected (VI to X required)." });
+      }
+      const requestedGrade = normalizeGrade(rawClassParam);
       const studentGrade = student ? normalizeGrade(student.student_class) : "";
       if (student && requestedGrade && studentGrade && requestedGrade !== studentGrade) {
         return res.status(403).json({
@@ -487,7 +527,7 @@ module.exports = async function handler(req, res) {
       }
 
       const targetGrade = (adminOk ? requestedGrade : studentGrade) || "VI";
-      const notes = await sbSelect(
+      const notes = await sbSelectAll(
         `study_notes?student_class=eq.${encodeURIComponent(targetGrade)}&order=id.desc&select=id,student_class,subject,title,file_url,content,created_at`
       );
       return res.status(200).json({ notes, studentClass: targetGrade });
@@ -501,15 +541,15 @@ module.exports = async function handler(req, res) {
 
       if (method === "GET") {
         const [classLessons, lpRows, quizRows] = await Promise.all([
-          sbSelect(`lessons?student_class=eq.${encodeURIComponent(grade)}&select=id`),
-          sbSelect(`lesson_progress?enrollment_id=eq.${encodeURIComponent(student.enrollment_id)}&select=lesson_id,status,completed_at`).catch(() => []),
-          sbSelect(`quiz_results?enrollment_id=eq.${encodeURIComponent(student.enrollment_id)}&order=id.desc&select=id,subject,score,total,created_at`).catch(() => [])
+          sbSelectAll(`lessons?student_class=eq.${encodeURIComponent(grade)}&select=id`),
+          sbSelectAll(`lesson_progress?enrollment_id=eq.${encodeURIComponent(student.enrollment_id)}&select=lesson_id,status,completed_at`).catch(() => []),
+          sbSelectAll(`quiz_results?enrollment_id=eq.${encodeURIComponent(student.enrollment_id)}&order=id.desc&select=id,subject,score,total,created_at`).catch(() => [])
         ]);
 
         const validLessonIds = new Set(classLessons.map(l => Number(l.id)));
         const scopedRows = lpRows.filter(r => validLessonIds.has(Number(r.lesson_id)));
         const completedIds = scopedRows
-          .filter(r => r.status === "completed" || (r.status !== "viewed" && r.completed_at) || !("status" in r))
+          .filter(r => r.status === "completed" || (r.status !== "viewed" && Boolean(r.completed_at)))
           .map(r => r.lesson_id);
         const viewedIds = scopedRows.map(r => r.lesson_id);
         const totalLessons = classLessons.length;
@@ -545,35 +585,56 @@ module.exports = async function handler(req, res) {
 
         if (body.status === "viewed") {
           if (!existing || (existing.status !== "completed" && !existing.completed_at)) {
+            let wr;
             if (existing) {
-              await sbWriteSchemaSafe(`lesson_progress?enrollment_id=eq.${eEnc}&lesson_id=eq.${lessonId}`, "PATCH", { viewed_at: nowIso });
+              wr = await sbWriteSchemaSafe(`lesson_progress?enrollment_id=eq.${eEnc}&lesson_id=eq.${lessonId}`, "PATCH", { viewed_at: nowIso });
             } else {
-              await sbWriteSchemaSafe("lesson_progress", "POST", {
+              wr = await sbWriteSchemaSafe("lesson_progress", "POST", {
                 enrollment_id: student.enrollment_id,
                 lesson_id: lessonId,
                 status: "viewed",
                 viewed_at: nowIso,
                 completed_at: null
               });
+              if (!wr.ok && String(wr.error && wr.error.code || "") === "23505") {
+                wr = await sbWriteSchemaSafe(`lesson_progress?enrollment_id=eq.${eEnc}&lesson_id=eq.${lessonId}`, "PATCH", { viewed_at: nowIso });
+              }
+            }
+            if (!wr.ok) {
+              return res.status(500).json({ error: (wr.error && wr.error.message) || "Failed to record viewed progress." });
             }
           }
         } else if (body.completed === false) {
-          await sbQuery(`lesson_progress?enrollment_id=eq.${eEnc}&lesson_id=eq.${lessonId}`, { method: "DELETE" });
+          const delRes = await sbQuery(`lesson_progress?enrollment_id=eq.${eEnc}&lesson_id=eq.${lessonId}`, { method: "DELETE" });
+          if (!delRes.ok) {
+            return res.status(500).json({ error: "Failed to reset lesson progress." });
+          }
         } else {
+          let wr;
           if (existing) {
-            await sbWriteSchemaSafe(`lesson_progress?enrollment_id=eq.${eEnc}&lesson_id=eq.${lessonId}`, "PATCH", {
+            wr = await sbWriteSchemaSafe(`lesson_progress?enrollment_id=eq.${eEnc}&lesson_id=eq.${lessonId}`, "PATCH", {
               status: "completed",
               viewed_at: nowIso,
               completed_at: nowIso
             });
           } else {
-            await sbWriteSchemaSafe("lesson_progress", "POST", {
+            wr = await sbWriteSchemaSafe("lesson_progress", "POST", {
               enrollment_id: student.enrollment_id,
               lesson_id: lessonId,
               status: "completed",
               viewed_at: nowIso,
               completed_at: nowIso
             });
+            if (!wr.ok && String(wr.error && wr.error.code || "") === "23505") {
+              wr = await sbWriteSchemaSafe(`lesson_progress?enrollment_id=eq.${eEnc}&lesson_id=eq.${lessonId}`, "PATCH", {
+                status: "completed",
+                viewed_at: nowIso,
+                completed_at: nowIso
+              });
+            }
+          }
+          if (!wr.ok) {
+            return res.status(500).json({ error: (wr.error && wr.error.message) || "Failed to mark lesson completed." });
           }
         }
 

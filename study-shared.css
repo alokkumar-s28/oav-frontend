@@ -9,15 +9,17 @@
     --study-radius-md: 14px;
     --study-radius-lg: 20px;
     --study-radius-full: 9999px;
-    --study-shadow-sm: 0 2px 8px rgba(0,0,0,0.06);
-    --study-shadow-md: 0 8px 24px rgba(0,0,0,0.08);
-    --study-shadow-lg: 0 16px 36px rgba(0,0,0,0.12);
+    --study-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.06);
+    --study-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
+    --study-shadow-lg: 0 16px 36px rgba(0, 0, 0, 0.12);
     --study-trans: all 0.28s cubic-bezier(0.4, 0, 0.2, 1);
     --bottom-nav-height: 64px;
 }
 
 /* Base Body & Container Fixes - Prevent ANY horizontal scroll */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
     box-sizing: border-box !important;
 }
 
@@ -28,12 +30,14 @@ html {
     width: 100% !important;
     max-width: 100vw !important;
     overflow-x: hidden !important;
+    overflow-x: clip !important;
 }
 
 body {
     width: 100% !important;
     max-width: 100vw !important;
     overflow-x: hidden !important;
+    overflow-x: clip !important;
     position: relative;
     padding-bottom: 0 !important;
     margin-bottom: 0 !important;
@@ -44,11 +48,22 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 
-button, input, select, textarea, p, a, li {
+button,
+input,
+select,
+textarea,
+p,
+a,
+li {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-h1, h2, h3, .class-title, .section-title, .live-title {
+h1,
+h2,
+h3,
+.class-title,
+.section-title,
+.live-title {
     font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
 }
 
@@ -71,11 +86,13 @@ h1, h2, h3, .class-title, .section-title, .live-title {
 }
 
 @media (max-width: 640px) {
+
     .container,
     .main-content {
         padding-left: 12px !important;
         padding-right: 12px !important;
     }
+
     .brand-logo {
         height: 38px !important;
     }
@@ -120,7 +137,7 @@ header {
     height: 46px !important;
     width: auto !important;
     object-fit: contain !important;
-    filter: drop-shadow(0 2px 6px rgba(0,0,0,0.28));
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.28));
     border-radius: 8px !important;
     transition: transform 0.3s ease;
     flex-shrink: 0 !important;
@@ -257,6 +274,7 @@ header {
         opacity: 0;
         transform: translateY(-8px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
@@ -282,17 +300,23 @@ header {
 .hero::before {
     content: '';
     position: absolute;
-    top: 0; left: 0; right: 0; bottom: 0;
-    background: radial-gradient(circle at 12% 20%, rgba(255,255,255,0.22) 0%, transparent 45%),
-                radial-gradient(circle at 88% 80%, rgba(255,255,255,0.16) 0%, transparent 50%),
-                radial-gradient(circle at 50% 50%, rgba(255,255,255,0.05) 0%, transparent 65%);
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: radial-gradient(circle at 12% 20%, rgba(255, 255, 255, 0.22) 0%, transparent 45%),
+        radial-gradient(circle at 88% 80%, rgba(255, 255, 255, 0.16) 0%, transparent 50%),
+        radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.05) 0%, transparent 65%);
     pointer-events: none;
 }
 
 .hero::after {
     content: '';
     position: absolute;
-    top: 0; left: 0; right: 0; bottom: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
     background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
     background-size: 24px 24px;
     opacity: 0.45;
@@ -310,7 +334,7 @@ header {
     margin-bottom: 0.85rem !important;
     line-height: 1.22 !important;
     letter-spacing: -0.6px !important;
-    text-shadow: 0 2px 12px rgba(0,0,0,0.25) !important;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.25) !important;
     position: relative !important;
     z-index: 2 !important;
 }
@@ -444,7 +468,7 @@ header {
     font-weight: 800 !important;
     padding: 2px 8px !important;
     border-radius: var(--study-radius-full) !important;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.15) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15) !important;
 }
 
 .hero-progress-track {
@@ -508,7 +532,7 @@ header {
     background: #ffffff !important;
     color: #0f172a !important;
     transform: translateY(-3px) scale(1.03) !important;
-    box-shadow: 0 8px 22px rgba(0,0,0,0.24) !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24) !important;
 }
 
 .hero-chip i {
@@ -523,7 +547,35 @@ header {
     max-width: 100% !important;
     box-sizing: border-box !important;
     margin-bottom: clamp(2rem, 4vw, 3.5rem) !important;
-    overflow-x: hidden !important;
+    overflow-x: clip !important;
+    scroll-margin-top: 90px !important;
+}
+
+#videos,
+#materials,
+#quiz,
+#subjects,
+#live {
+    scroll-margin-top: 90px !important;
+}
+
+.live-classes {
+    background: linear-gradient(135deg, var(--class-color, #2563eb), #1e3a8a) !important;
+    color: #ffffff !important;
+    padding: clamp(22px, 4vw, 38px) !important;
+    border-radius: 18px !important;
+    margin-top: 2.5rem !important;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14) !important;
+}
+
+.live-classes .live-title {
+    color: #ffffff !important;
+    font-size: clamp(1.45rem, 2.8vw, 2rem) !important;
+    margin-bottom: 0.65rem !important;
+}
+
+.live-classes .live-subtitle {
+    color: rgba(255, 255, 255, 0.92) !important;
 }
 
 .section-header {
@@ -624,7 +676,7 @@ header {
     background: var(--class-color, #2563eb) !important;
     color: #ffffff !important;
     border-color: var(--class-color, #2563eb) !important;
-    box-shadow: 0 4px 12px rgba(37,99,235,0.25) !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
 }
 
 /* =========================================================
@@ -674,7 +726,8 @@ header {
     position: relative !important;
     width: 100% !important;
     max-width: 100% !important;
-    min-width: 0 !important; /* Prevents CSS Grid blowout */
+    min-width: 0 !important;
+    /* Prevents CSS Grid blowout */
     box-sizing: border-box !important;
 }
 
@@ -694,7 +747,8 @@ header {
     width: 100% !important;
     max-width: 100% !important;
     aspect-ratio: 16 / 9 !important;
-    height: auto !important; /* Explicitly overrides study-VI.css height: 200px */
+    height: auto !important;
+    /* Explicitly overrides study-VI.css height: 200px */
     min-height: 0 !important;
     max-height: none !important;
     background: #0f172a !important;
@@ -723,14 +777,17 @@ header {
 
 .thumb-overlay {
     position: absolute !important;
-    top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
-    background: linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.05) 40%, rgba(0,0,0,0.72) 100%) !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.05) 40%, rgba(0, 0, 0, 0.72) 100%) !important;
     pointer-events: none !important;
     transition: background 0.3s ease !important;
 }
 
 .video-card:hover .thumb-overlay {
-    background: linear-gradient(180deg, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.1) 40%, rgba(0,0,0,0.82) 100%) !important;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.1) 40%, rgba(0, 0, 0, 0.82) 100%) !important;
 }
 
 .video-thumb-fallback {
@@ -757,7 +814,7 @@ header {
     align-items: center !important;
     justify-content: center !important;
     font-size: 1.2rem !important;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.4) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
     transition: transform 0.3s ease, background 0.3s ease, color 0.3s ease !important;
     padding-left: 3px !important;
 }
@@ -766,7 +823,7 @@ header {
     transform: scale(1.15) !important;
     background: #2563eb !important;
     color: #ffffff !important;
-    box-shadow: 0 6px 20px rgba(37,99,235,0.6) !important;
+    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.6) !important;
 }
 
 .thumb-badge-subject {
@@ -814,7 +871,7 @@ header {
     font-weight: 800 !important;
     padding: 3px 8px !important;
     border-radius: 4px !important;
-    box-shadow: 0 2px 6px rgba(16,185,129,0.4) !important;
+    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.4) !important;
 }
 
 /* Video Card Body */
@@ -881,6 +938,7 @@ header {
 .watch-btn {
     flex: 1 1 auto !important;
     min-width: 0 !important;
+    margin-top: 0 !important;
     background: var(--class-color, #2563eb) !important;
     color: #ffffff !important;
     border: none !important;
@@ -907,7 +965,7 @@ header {
 .watch-btn:hover {
     filter: brightness(1.1) !important;
     transform: translateY(-1px) !important;
-    box-shadow: 0 4px 12px rgba(37,99,235,0.3) !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3) !important;
 }
 
 .btn-complete-toggle {
@@ -943,6 +1001,7 @@ header {
         flex-direction: column !important;
         align-items: stretch !important;
     }
+
     .watch-btn,
     .btn-complete-toggle {
         width: 100% !important;
@@ -1532,7 +1591,7 @@ footer {
 
 @media (max-width: 768px) {
     footer {
-        padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: calc(var(--bottom-nav-height) + 24px + env(safe-area-inset-bottom, 0px)) !important;
         margin-bottom: 0 !important;
     }
 }
@@ -1744,14 +1803,30 @@ footer {
    SKELETON SHIMMER LOADERS & POLISHED INTERACTION STATES
 ========================================================= */
 @keyframes studyShimmer {
-    0% { background-position: -200% 0; }
-    100% { background-position: 200% 0; }
+    0% {
+        background-position: -200% 0;
+    }
+
+    100% {
+        background-position: 200% 0;
+    }
 }
 
 @keyframes pulsePlay {
-    0% { transform: scale(1); box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
-    50% { transform: scale(1.12); box-shadow: 0 6px 24px rgba(37,99,235,0.7); }
-    100% { transform: scale(1); box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+    0% {
+        transform: scale(1);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    50% {
+        transform: scale(1.12);
+        box-shadow: 0 6px 24px rgba(37, 99, 235, 0.7);
+    }
+
+    100% {
+        transform: scale(1);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
 }
 
 .skeleton-card {
@@ -1787,9 +1862,23 @@ footer {
     animation: studyShimmer 1.6s infinite linear !important;
 }
 
-.skeleton-line.pill { height: 14px !important; width: 35% !important; border-radius: 9999px !important; }
-.skeleton-line.title { height: 18px !important; width: 80% !important; }
-.skeleton-line.btn { height: 38px !important; width: 100% !important; border-radius: 8px !important; margin-top: 6px !important; }
+.skeleton-line.pill {
+    height: 14px !important;
+    width: 35% !important;
+    border-radius: 9999px !important;
+}
+
+.skeleton-line.title {
+    height: 18px !important;
+    width: 80% !important;
+}
+
+.skeleton-line.btn {
+    height: 38px !important;
+    width: 100% !important;
+    border-radius: 8px !important;
+    margin-top: 6px !important;
+}
 
 /* Enhanced Hover State on Video Cards */
 .video-card:hover {
@@ -1848,8 +1937,13 @@ footer {
 }
 
 @keyframes cinemaFadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
 }
 
 .cinema-modal-content {
@@ -1873,6 +1967,7 @@ footer {
         opacity: 0;
         transform: scale(0.96) translateY(14px);
     }
+
     to {
         opacity: 1;
         transform: scale(1) translateY(0);
@@ -2219,6 +2314,7 @@ footer {
         padding: 0 !important;
         align-items: flex-end !important;
     }
+
     .cinema-modal-content {
         max-width: 100% !important;
         width: 100% !important;
@@ -2226,18 +2322,23 @@ footer {
         max-height: 94vh !important;
         margin-bottom: 0 !important;
     }
+
     .cinema-header {
         padding: 12px 16px !important;
     }
+
     .cinema-title {
         font-size: 0.98rem !important;
     }
+
     .cinema-dock {
         padding: 12px 16px !important;
     }
+
     .cinema-up-next-strip {
         padding: 8px 16px !important;
     }
+
     .cinema-help-text {
         display: none !important;
     }
@@ -2524,9 +2625,11 @@ section.is-tab-hidden {
         justify-content: flex-start;
         scrollbar-width: none;
     }
+
     .study-content-switcher-bar::-webkit-scrollbar {
         display: none;
     }
+
     .content-switcher-tab {
         padding: 8px 12px;
         font-size: 0.8rem;
@@ -2816,15 +2919,19 @@ section.is-tab-hidden {
     .top-video-stage-inner {
         border-radius: 14px;
     }
+
     .top-video-header {
         padding: 10px 14px;
     }
+
     .top-video-title {
         font-size: 0.95rem;
     }
+
     .top-video-toolbar {
         padding: 10px 14px;
     }
+
     .top-up-next-title {
         max-width: 120px;
     }
@@ -2832,24 +2939,29 @@ section.is-tab-hidden {
 
 @media (max-width: 640px) {
     .study-content-switcher-bar {
-        top: 62px !important;
+        top: 68px !important;
     }
+
     .top-video-actions-right {
         flex-wrap: wrap !important;
         width: 100% !important;
         justify-content: space-between !important;
     }
+
     .notes-reader-modal {
         padding: 10px !important;
     }
+
     .notes-reader-card {
         max-height: 92dvh !important;
     }
+
     .notes-reader-header,
     .notes-reader-body,
     .notes-reader-footer {
         padding: 14px 16px !important;
     }
+
     .notes-reader-footer {
         flex-wrap: wrap !important;
     }
@@ -2861,9 +2973,11 @@ section.is-tab-hidden {
         overflow: hidden !important;
         text-overflow: ellipsis !important;
     }
+
     .class-subtitle {
         font-size: 0.68rem !important;
     }
+
     #authNavSlot a {
         padding: 5px 10px !important;
         font-size: 0.74rem !important;
@@ -2873,4 +2987,3 @@ section.is-tab-hidden {
         white-space: nowrap !important;
     }
 }
-

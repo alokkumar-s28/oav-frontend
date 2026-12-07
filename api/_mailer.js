@@ -7,7 +7,7 @@ const nodemailer = (() => {
     return null;
   }
 })();
-const { stripNewlines } = require("./_security");
+const { stripNewlines, isValidEmail } = require("./_security");
 
 const ADMIN_NOTIFICATION_EMAIL = String(process.env.ADMIN_NOTIFICATION_EMAIL || "oavmantra@gmail.com").trim();
 const SMTP_USER = String(process.env.SMTP_USER || "").trim();
@@ -22,6 +22,9 @@ function getTransporter() {
       host: process.env.SMTP_HOST || "smtp.gmail.com",
       port: Number(process.env.SMTP_PORT || 465),
       secure: Number(process.env.SMTP_PORT || 465) === 465,
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 8000,
       auth: { user: SMTP_USER, pass: SMTP_PASS }
     });
   }
@@ -97,7 +100,7 @@ async function sendStudentStatusEmail({ toEmail, studentName, enrollmentId, stud
   }
 
   const cleanTo = String(toEmail).replace(/[\r\n\0]/g, "").trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanTo)) {
+  if (!isValidEmail(cleanTo)) {
     return { sent: false, reason: "Invalid recipient email address" };
   }
 
@@ -167,8 +170,8 @@ async function sendStudentStatusEmail({ toEmail, studentName, enrollmentId, stud
 
 async function sendAdminNotificationEmail({ eventType = "admin_alert", student = {}, payment = null, clientIp = "Server" }) {
   const transporter = getTransporter();
-  if (!transporter || !ADMIN_NOTIFICATION_EMAIL) {
-    return { sent: false, reason: "SMTP credentials not configured" };
+  if (!transporter || !isValidEmail(ADMIN_NOTIFICATION_EMAIL)) {
+    return { sent: false, reason: "SMTP credentials or admin notification email invalid" };
   }
 
   const name = escHtml(student?.name || student?.fullName || student?.full_name || payment?.studentName || "New Student");

@@ -6,6 +6,10 @@ function getSupabaseKey() {
   return String(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "").trim();
 }
 
+function hasServiceRoleKey() {
+  return Boolean(String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim());
+}
+
 // Legacy cohort roll numbers kept strictly server-side (never exposed in client JS)
 const LEGACY_ROLL_MAP = {
   "OAV-615491-TO96": "01",
@@ -63,16 +67,23 @@ async function sbQuery(endpoint, options = {}) {
     err.code = "DB_NOT_CONFIGURED";
     throw err;
   }
-  const res = await fetch(url, {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  const fetchOptions = {
     ...options,
+    signal: options.signal || controller.signal,
     headers: {
       apikey: key,
       Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
       ...(options.headers || {})
     }
-  });
-  return res;
+  };
+  try {
+    return await fetch(url, fetchOptions);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function sbSelect(endpoint) {
@@ -85,6 +96,23 @@ async function sbSelect(endpoint) {
     throw err;
   }
   return Array.isArray(data) ? data : [];
+}
+
+async function sbSelectAll(endpoint, pageSize = 1000, maxRows = 25000) {
+  const safePageSize = Math.max(1, Math.min(1000, Number(pageSize) || 1000));
+  const cleanedBase = String(endpoint || "")
+    .replace(/([?&])limit=[^&]*&?/gi, "$1")
+    .replace(/([?&])offset=[^&]*&?/gi, "$1")
+    .replace(/[?&]$/, "");
+  const sep = cleanedBase.includes("?") ? "&" : "?";
+  const all = [];
+  for (let offset = 0; offset < maxRows; offset += safePageSize) {
+    const rows = await sbSelect(`${cleanedBase}${sep}limit=${safePageSize}&offset=${offset}`);
+    if (!rows.length) break;
+    all.push(...rows);
+    if (rows.length < safePageSize) break;
+  }
+  return all;
 }
 
 async function sbWriteSchemaSafe(endpoint, method, payload, extraHeaders = {}) {
@@ -140,9 +168,11 @@ function assignRollNumbers(students) {
 module.exports = {
   SUPABASE_URL,
   getSupabaseKey,
+  hasServiceRoleKey,
   getLegacyRoll,
   sbQuery,
   sbSelect,
+  sbSelectAll,
   sbWriteSchemaSafe,
   assignRollNumbers
 };

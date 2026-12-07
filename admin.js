@@ -242,8 +242,8 @@ async function loadAlertsSection() {
                         : `<span style="background:#fee2e2; color:#991b1b; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Not Viewed</span>`;
                     const parentText = item.parent_mobile
                         ? `<span style="color:#1d4ed8; font-weight:600;">P: ${escapeHtml(item.parent_mobile)}</span>`
-                        : `<span style="color:#b45309; font-weight:700;">Parent No. Missing</span>`;
-                    const canSend = Boolean(item.can_send && item.parent_mobile);
+                        : `<span style="color:#64748b; font-weight:600;">Parent: Optional (Student Mobile Only)</span>`;
+                    const canSend = Boolean(item.can_send);
                     return `
                         <tr>
                             <td>
@@ -274,7 +274,7 @@ async function loadAlertsSection() {
                                     data-lesson-title="${escapeHtml(item.lesson_title || "")}"
                                     data-subject="${escapeHtml(item.subject || "")}"
                                     data-alert-type="${escapeHtml(item.alert_type || "not_viewed")}"
-                                    ${canSend ? "" : "disabled title=\"Student must add parent number first\""}>
+                                    ${canSend ? "" : "disabled title=\"No valid student or parent mobile on record\""}>
                                     <i class="fas fa-paper-plane"></i> Send Alert
                                 </button>
                             </td>
@@ -570,6 +570,7 @@ function renderView() {
         if (lessonsSection) lessonsSection.style.display = "none";
         if (notesSection) notesSection.style.display = "none";
         broadcastSection.style.display = "block";
+        loadAnnouncementsAdmin();
         return;
     }
 
@@ -641,7 +642,7 @@ function renderView() {
                             <td>
                                 <div style="display:flex; align-items:center; gap:10px;">
                                     <div style="width:38px; height:38px; min-width:38px; border-radius:50%; overflow:hidden; background:#e2e8f0; display:flex; align-items:center; justify-content:center; border:1.5px solid #cbd5e1; ${hasPPhoto ? 'cursor:pointer;' : ''}" ${hasPPhoto ? `data-action="view-student-photo" data-name="${escapeHtml(p.full_name)}" data-photo="${escapeHtml(pPhoto)}" data-drive="${escapeHtml(pDrivePhoto)}"` : ''} title="${hasPPhoto ? 'Click to view photo' : 'No photo uploaded'}">
-                                        ${hasPPhoto ? `<img src="${escapeHtml(pPhoto)}" alt="Photo" style="width:100%; height:100%; object-fit:cover;">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1rem;"></i>`}
+                                        ${hasPPhoto ? `<img src="${escapeHtml(pPhoto)}" alt="Photo" style="width:100%; height:100%; object-fit:cover;" onerror="this.outerHTML='<i class=&quot;fas fa-user-graduate&quot; style=&quot;color:#64748b; font-size:1rem;&quot;></i>'">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1rem;"></i>`}
                                     </div>
                                     <div>
                                         <strong>${escapeHtml(p.full_name)}</strong><br>
@@ -728,7 +729,7 @@ function renderView() {
                             <td>
                                 <div style="display:flex; align-items:center; gap:12px;">
                                     <div style="width:44px; height:44px; min-width:44px; border-radius:50%; overflow:hidden; background:#e2e8f0; display:flex; align-items:center; justify-content:center; border:2px solid ${hasPhoto ? '#2563eb' : '#cbd5e1'}; box-shadow:0 1px 4px rgba(0,0,0,0.1); ${hasPhoto ? 'cursor:pointer;' : ''}" ${hasPhoto ? `data-action="view-student-photo" data-name="${escapeHtml(s.full_name)}" data-photo="${escapeHtml(studentPhoto)}" data-drive="${escapeHtml(studentDrivePhoto)}"` : ''} title="${hasPhoto ? 'Click to enlarge HD photo' : 'No photo uploaded'}">
-                                        ${hasPhoto ? `<img src="${escapeHtml(studentPhoto)}" alt="Photo" style="width:100%; height:100%; object-fit:cover; display:block;">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1.15rem;"></i>`}
+                                        ${hasPhoto ? `<img src="${escapeHtml(studentPhoto)}" alt="Photo" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.outerHTML='<i class=&quot;fas fa-user-graduate&quot; style=&quot;color:#64748b; font-size:1.15rem;&quot;></i>'">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1.15rem;"></i>`}
                                     </div>
                                     <div>
                                         <strong style="font-size:0.95rem;">${escapeHtml(s.full_name)}</strong><br>
@@ -814,7 +815,7 @@ function renderView() {
                     <div class="photo-card">
                         <div class="photo-card-img-wrap" ${hasPhoto ? `data-action="view-student-photo" data-name="${escapeHtml(s.full_name)}" data-photo="${escapeHtml(photoUrl)}" data-drive="${escapeHtml(studentDrivePhoto)}"` : ''} title="${hasPhoto ? 'Click to inspect HD photo' : 'No photo uploaded'}">
                             ${hasPhoto ? `
-                                <img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.full_name)}" loading="lazy">
+                                <img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(s.full_name)}" loading="lazy" onerror="this.outerHTML='<div class=&quot;photo-card-placeholder&quot;><i class=&quot;fas fa-user-graduate&quot;></i></div>'">
                                 <span class="photo-card-badge" style="background:#dcfce7; color:#166534;"><i class="fas fa-check-circle"></i> HD Photo</span>
                                 ${studentDrivePhoto ? `<span class="photo-card-badge" style="background:#e8f5e9; color:#1b5e20; top:36px;"><i class="fab fa-google-drive"></i> In Drive</span>` : ''}
                             ` : `
@@ -1103,12 +1104,15 @@ document.addEventListener("click", async (e) => {
             adminModalBadge.style.background = type === 'LIVE' ? '#dc2626' : '#2563eb';
         }
 
-        let embedUrl = videoUrl;
-        let watchUrl = videoUrl;
-
-        // Clean raw iframe pasted code
+        // Clean raw iframe pasted code & enforce https/http validation
         const srcMatch = videoUrl.match(/src=["']([^"']+)["']/i);
-        let cleanUrl = srcMatch && srcMatch[1] ? srcMatch[1].trim() : videoUrl;
+        let cleanUrl = safeExternalUrl(srcMatch && srcMatch[1] ? srcMatch[1].trim() : videoUrl);
+        if (!cleanUrl) {
+            alert("Invalid or unsafe video link.");
+            return;
+        }
+        embedUrl = cleanUrl;
+        watchUrl = cleanUrl;
 
         const ytId = extractYouTubeId(cleanUrl);
         if (ytId) {
@@ -1251,7 +1255,9 @@ if (addLessonForm) {
         const subject = document.getElementById("lessonSubject").value;
         const lessonType = document.getElementById("lessonType").value;
         const title = document.getElementById("lessonTitle").value.trim();
-        const videoUrl = document.getElementById("lessonVideoUrl").value.trim();
+        const rawVideoInput = document.getElementById("lessonVideoUrl").value.trim();
+        const iframeSrcMatch = rawVideoInput.match(/src=["']([^"']+)["']/i);
+        const videoUrl = iframeSrcMatch && iframeSrcMatch[1] ? iframeSrcMatch[1].trim() : rawVideoInput;
         const description = document.getElementById("lessonDescription").value.trim();
 
         const saveBtn = document.getElementById("saveLessonBtn");
@@ -1261,7 +1267,7 @@ if (addLessonForm) {
 
         try {
             if (!safeExternalUrl(videoUrl)) {
-                throw new Error("Video / Live URL must start with https:// or http://");
+                throw new Error("Video / Live URL (or iframe src) must start with https:// or http://");
             }
             await adminFetch("/api/admin/lessons", {
                 method: "POST",
@@ -1333,23 +1339,80 @@ if (addNoteForm) {
     });
 }
 
-// --- Broadcast Notice Form ---
+// --- Broadcast Notice Form & History Management ---
+async function loadAnnouncementsAdmin() {
+    const listBox = document.getElementById("adminAnnouncementsList");
+    if (!listBox) return;
+    listBox.innerHTML = `<p style="color:#64748b; font-size:0.88rem;"><i class="fas fa-spinner fa-spin"></i> Loading notices...</p>`;
+    try {
+        const data = await adminFetch("/api/admin/announcements");
+        const list = Array.isArray(data.announcements) ? data.announcements : [];
+        if (list.length === 0) {
+            listBox.innerHTML = `<p style="color:#64748b; font-size:0.88rem;">No active announcements published yet.</p>`;
+            return;
+        }
+        listBox.innerHTML = `
+            <h4 style="margin:0 0 10px; color:#0f172a; font-size:0.96rem;">Published Announcements (${list.length})</h4>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                ${list.map(a => `
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px;">
+                        <div style="min-width:0; flex:1;">
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                                <span style="background:#dbeafe; color:#1d4ed8; font-size:0.72rem; font-weight:800; padding:2px 8px; border-radius:999px; text-transform:uppercase;">${escapeHtml(a.type || "general")}</span>
+                                <strong style="color:#0f172a; font-size:0.95rem;">${escapeHtml(a.title)}</strong>
+                            </div>
+                            <p style="margin:0; color:#475569; font-size:0.86rem; line-height:1.45;">${escapeHtml(a.message)}</p>
+                            <small style="color:#94a3b8; font-size:0.76rem;">${escapeHtml(a.created_at || "")}</small>
+                        </div>
+                        <button type="button" class="btn-admin btn-admin-danger" style="padding:5px 10px; font-size:0.78rem; flex-shrink:0;" data-delete-announcement="${escapeHtml(a.id)}">
+                            <i class="fas fa-trash"></i> Delete
+                        </button>
+                    </div>
+                `).join("")}
+            </div>
+        `;
+    } catch (err) {
+        listBox.innerHTML = `<p style="color:#b45309; font-size:0.86rem;">Notice history unavailable: ${escapeHtml(err.message)}</p>`;
+    }
+}
+
+const announcementsListBox = document.getElementById("adminAnnouncementsList");
+if (announcementsListBox) {
+    announcementsListBox.addEventListener("click", async (e) => {
+        const btn = e.target.closest("button[data-delete-announcement]");
+        if (!btn) return;
+        const id = btn.getAttribute("data-delete-announcement");
+        if (!id || !confirm("Delete this announcement permanently?")) return;
+        btn.disabled = true;
+        try {
+            await adminFetch(`/api/admin/announcements/${encodeURIComponent(id)}`, { method: "DELETE" });
+            await loadAnnouncementsAdmin();
+        } catch (err) {
+            alert("Failed to delete notice: " + err.message);
+            btn.disabled = false;
+        }
+    });
+}
+
 const broadcastForm = document.getElementById("broadcastForm");
 if (broadcastForm) {
     broadcastForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const title = document.getElementById("noticeTitle").value.trim();
         const message = document.getElementById("noticeMessage").value.trim();
+        const typeEl = document.getElementById("noticeType");
+        const type = typeEl ? typeEl.value : "general";
 
         try {
             await adminFetch("/api/admin/announcements", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ title, message, targetClass: "ALL" })
+                body: JSON.stringify({ title, message, type, targetClass: "ALL" })
             });
 
             alert("✅ Announcement published live across all student dashboards and homepage!");
             broadcastForm.reset();
+            await loadAnnouncementsAdmin();
         } catch (err) {
             alert("Failed to post notice: " + err.message);
         }
@@ -1389,10 +1452,27 @@ function exportToCsv(filename, rows) {
     URL.revokeObjectURL(url);
 }
 
-document.getElementById("exportBtn").addEventListener("click", () => {
+document.getElementById("exportBtn").addEventListener("click", async () => {
     const today = new Date().toISOString().slice(0, 10);
 
     if (currentTab === "students" || currentTab === "photos") {
+        try {
+            const res = await fetch(`${API_BASE}/api/admin/export`, { credentials: "include" });
+            if (res.ok && String(res.headers.get("content-type") || "").includes("text/csv")) {
+                const csvBlob = await res.blob();
+                const url = URL.createObjectURL(csvBlob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `OAV_Students_${today}.csv`;
+                a.style.display = "none";
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                return;
+            }
+        } catch (_) { }
+
         if (!studentsList.length) {
             alert("No student records loaded. Please unlock the admin panel first.");
             return;
@@ -1526,7 +1606,13 @@ function setupDriveSectionListeners() {
         localStorage.removeItem("oav_drive_secret_key");
     } catch (_) { }
 
-    if (saveBtn && input) {
+    const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+    if (input) input.readOnly = !isLocalHost;
+    if (secretInput) secretInput.readOnly = !isLocalHost;
+    if (saveBtn) {
+        saveBtn.style.display = isLocalHost ? "inline-flex" : "none";
+    }
+    if (saveBtn && input && isLocalHost) {
         saveBtn.addEventListener("click", async () => {
             const url = input.value.trim();
             const secretKey = secretInput ? secretInput.value.trim() : "";

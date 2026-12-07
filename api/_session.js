@@ -1,6 +1,6 @@
 "use strict";
 
-const { sbSelect, sbQuery, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
+const { sbSelect, sbSelectAll, sbQuery, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
 const {
   safeCompare,
   clearStudentCookie,
@@ -58,10 +58,12 @@ async function resolveSessionStudent(req) {
     }
     if (dbExpMs - Date.now() < 25 * 60 * 1000 && /^[a-f0-9]{16,64}$/i.test(dbNonce)) {
       const nextExpIso = new Date(Date.now() + SINGLE_SESSION_IDLE_MS).toISOString();
-      sbQuery(
-        `students?enrollment_id=eq.${encodeURIComponent(student.enrollment_id)}&active_session_nonce=eq.${encodeURIComponent(dbNonce)}`,
-        { method: "PATCH", body: JSON.stringify({ active_session_expires_at: nextExpIso }) }
-      ).catch(() => { });
+      try {
+        await sbQuery(
+          `students?enrollment_id=eq.${encodeURIComponent(student.enrollment_id)}&active_session_nonce=eq.${encodeURIComponent(dbNonce)}`,
+          { method: "PATCH", body: JSON.stringify({ active_session_expires_at: nextExpIso }) }
+        );
+      } catch { }
     }
   } else {
     const mem = fallbackSessionLocks.get(String(student.enrollment_id).toUpperCase());
@@ -73,7 +75,7 @@ async function resolveSessionStudent(req) {
     }
   }
 
-  const allIds = await sbSelect("students?order=id.asc&limit=10000&select=id,enrollment_id").catch(() => [student]);
+  const allIds = await sbSelectAll("students?order=id.asc&select=id,enrollment_id").catch(() => [student]);
   const withRoll = assignRollNumbers(allIds.length ? allIds : [student]).find(
     r => String(r.enrollment_id).toUpperCase() === String(student.enrollment_id).toUpperCase()
   );

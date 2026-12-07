@@ -1,6 +1,6 @@
 "use strict";
 
-const { sbQuery, sbSelect, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
+const { sbQuery, sbSelect, sbSelectAll, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
 const { sendStudentStatusEmail } = require("./_mailer");
 const { getProviderStatus, dispatchStudentAndParentAlert, runIncompleteClassCheck, normalizeIndianMobile } = require("./_messenger");
 const {
@@ -19,6 +19,15 @@ const {
   getDriveConfigFromEnv
 } = require("./_security");
 
+function csvCell(val) {
+  let s = String(val ?? "").replace(/\r\n|\r|\n/g, " ");
+  if (/^[=+\-@\t]/.test(s)) s = `'${s}`;
+  if (s.includes('"') || s.includes(",") || s.includes("'")) {
+    s = `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
 function formatVideoUrl(url) {
   let cleanUrl = String(url || "").trim();
   if (!cleanUrl) return "";
@@ -32,7 +41,12 @@ function formatVideoUrl(url) {
 }
 
 function extractRoute(req) {
-  const urlObj = new URL(req.url, "http://localhost");
+  let urlObj;
+  try {
+    urlObj = new URL(req.url || "/", "http://localhost");
+  } catch {
+    urlObj = new URL("/", "http://localhost");
+  }
   const fromQuery = String((req.query && req.query.route) || urlObj.searchParams.get("route") || "").trim();
   const route = fromQuery || urlObj.pathname.replace(/^\/api\/admin\/?/, "");
   return { route: route.replace(/^\/+|\/+$/g, ""), urlObj };
@@ -105,10 +119,10 @@ module.exports = async function handler(req, res) {
 
     if (route === "overview" && method === "GET") {
       const [students, payments, lessons, notes] = await Promise.all([
-        sbSelect("students?select=status"),
-        sbSelect("payments?select=amount,status"),
-        sbSelect("lessons?select=id"),
-        sbSelect("study_notes?select=id")
+        sbSelectAll("students?select=status"),
+        sbSelectAll("payments?select=amount,status"),
+        sbSelectAll("lessons?select=id"),
+        sbSelectAll("study_notes?select=id")
       ]);
 
       const verifiedRevenue = payments
@@ -129,8 +143,8 @@ module.exports = async function handler(req, res) {
 
     if (route === "payments" && method === "GET") {
       const [payments, rawStudents] = await Promise.all([
-        sbSelect("payments?order=id.desc&select=*"),
-        sbSelect("students?select=*")
+        sbSelectAll("payments?order=id.desc&select=*"),
+        sbSelectAll("students?select=*")
       ]);
       const students = assignRollNumbers(rawStudents);
       const sMap = new Map(students.map(s => [s.enrollment_id, s]));
@@ -153,8 +167,8 @@ module.exports = async function handler(req, res) {
 
     if (route === "students" && method === "GET") {
       const [rawStudents, payments] = await Promise.all([
-        sbSelect("students?order=id.desc&select=*"),
-        sbSelect("payments?order=id.desc&select=*")
+        sbSelectAll("students?order=id.desc&select=*"),
+        sbSelectAll("payments?order=id.desc&select=*")
       ]);
       const students = assignRollNumbers(rawStudents);
 
@@ -176,13 +190,39 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ students: formatted });
     }
 
+    if (route === "export" && method === "GET") {
+      const rawStudents = await sbSelectAll("students?order=id.asc&select=*");
+      const students = assignRollNumbers(rawStudents);
+      const headers = ["Enrollment ID", "Roll No", "Full Name", "Class", "School Type", "District/City", "School", "Mobile", "Parent Mobile", "Email", "Status", "Created At"];
+      const rows = [headers.join(",")];
+      for (const s of students) {
+        rows.push([
+          csvCell(s.enrollment_id),
+          csvCell(s.roll_no || ""),
+          csvCell(s.full_name),
+          csvCell(s.student_class),
+          csvCell(s.school_type),
+          csvCell(s.city),
+          csvCell(s.school),
+          csvCell(s.mobile),
+          csvCell(s.parent_mobile || ""),
+          csvCell(s.email),
+          csvCell(s.status),
+          csvCell(s.created_at || "")
+        ].join(","));
+      }
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", 'attachment; filename="oav-mantra-students.csv"');
+      return res.status(200).send(rows.join("\n"));
+    }
+
     if (route === "lessons" && method === "GET") {
-      const lessons = await sbSelect("lessons?order=student_class.asc,position.asc,id.asc&select=*");
+      const lessons = await sbSelectAll("lessons?order=student_class.asc,position.asc,id.asc&select=*");
       return res.status(200).json({ lessons });
     }
 
     if (route === "notes" && method === "GET") {
-      const notes = await sbSelect("study_notes?order=student_class.asc,id.desc&select=*");
+      const notes = await sbSelectAll("study_notes?order=student_class.asc,id.desc&select=*");
       return res.status(200).json({ notes });
     }
 
@@ -195,19 +235,34 @@ module.exports = async function handler(req, res) {
       const payments = await sbSelect(`payments?id=eq.${paymentId}&limit=1&select=*`);
       if (!payments.length) return res.status(404).json({ error: "Payment record not found." });
       const p = payments[0];
+      if (String(p.status || "").toLowerCase() !== "pending_verification") {
+        return res.status(409).json({ error: `Payment #${paymentId} is already ${p.status}.` });
+      }
 
-      const [payPatch, stuPatch] = await Promise.all([
-        sbQuery(`payments?id=eq.${paymentId}`, {
+      const payPatch = await sbQuery(`payments?id=eq.${paymentId}&status=eq.pending_verification`, {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ status: "verified", verified_at: new Date().toISOString() })
+      });
+      if (!payPatch.ok) {
+        return res.status(500).json({ error: "Failed to verify payment in database." });
+      }
+      const updatedPay = await payPatch.json().catch(() => null);
+      if (Array.isArray(updatedPay) && updatedPay.length === 0) {
+        return res.status(409).json({ error: `Payment #${paymentId} was already processed.` });
+      }
+
+      const stuPatch = await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ status: "active" })
+      });
+      if (!stuPatch.ok) {
+        await sbQuery(`payments?id=eq.${paymentId}`, {
           method: "PATCH",
-          body: JSON.stringify({ status: "verified", verified_at: new Date().toISOString() })
-        }),
-        sbQuery(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ status: "active" })
-        })
-      ]);
-      if (!payPatch.ok || !stuPatch.ok) {
-        return res.status(500).json({ error: "Failed to update payment/student verification status in database." });
+          body: JSON.stringify({ status: "pending_verification", verified_at: null })
+        }).catch(() => null);
+        return res.status(500).json({ error: "Failed to activate student account in database." });
       }
 
       let studentNotified = false;
@@ -237,22 +292,35 @@ module.exports = async function handler(req, res) {
       const payments = await sbSelect(`payments?id=eq.${paymentId}&limit=1&select=*`);
       if (!payments.length) return res.status(404).json({ error: "Payment record not found." });
       const p = payments[0];
+      if (String(p.status || "").toLowerCase() !== "pending_verification") {
+        return res.status(409).json({ error: `Payment #${paymentId} is already ${p.status}.` });
+      }
 
-      const payPatch = await sbQuery(`payments?id=eq.${paymentId}`, {
+      const payPatch = await sbQuery(`payments?id=eq.${paymentId}&status=eq.pending_verification`, {
         method: "PATCH",
+        headers: { Prefer: "return=representation" },
         body: JSON.stringify({ status: "rejected" })
       });
       if (!payPatch.ok) return res.status(500).json({ error: "Failed to reject payment in database." });
+      const updatedPay = await payPatch.json().catch(() => null);
+      if (Array.isArray(updatedPay) && updatedPay.length === 0) {
+        return res.status(409).json({ error: `Payment #${paymentId} was already processed.` });
+      }
 
-      const stPatch = await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "rejected" })
+      let stWr = await sbWriteSchemaSafe(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}`, "PATCH", {
+        status: "rejected",
+        active_session_nonce: null,
+        active_session_expires_at: null
       });
-      if (!stPatch.ok) {
-        await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ status: "suspended" })
+      if (!stWr.ok) {
+        stWr = await sbWriteSchemaSafe(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}`, "PATCH", {
+          status: "suspended",
+          active_session_nonce: null,
+          active_session_expires_at: null
         });
+      }
+      if (!stWr.ok) {
+        return res.status(500).json({ error: "Payment rejected, but failed to update student status." });
       }
 
       let studentNotified = false;
@@ -283,7 +351,7 @@ module.exports = async function handler(req, res) {
       if (!["active", "pending_payment", "payment_review", "suspended", "rejected"].includes(newStatus)) {
         return res.status(400).json({ error: "Invalid status value." });
       }
-      const query = /^\d+$/.test(target) ? `id=eq.${target}` : `enrollment_id=eq.${encodeURIComponent(target)}`;
+      const query = /^\d+$/.test(target) ? `id=eq.${target}` : `enrollment_id=eq.${encodeURIComponent(target.toUpperCase())}`;
       const statusPatch = { status: newStatus };
       if (newStatus !== "active" && newStatus !== "verified") {
         statusPatch.active_session_nonce = null;
@@ -296,6 +364,9 @@ module.exports = async function handler(req, res) {
       if (!wr.ok) {
         return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to update student status." });
       }
+      if (Array.isArray(wr.data) && wr.data.length === 0) {
+        return res.status(404).json({ error: "Student not found." });
+      }
       return res.status(200).json({ success: true });
     }
 
@@ -305,7 +376,7 @@ module.exports = async function handler(req, res) {
       if (!isSafePathId(target)) {
         return res.status(400).json({ error: "Invalid student identifier." });
       }
-      const query = /^\d+$/.test(target) ? `id=eq.${target}` : `enrollment_id=eq.${encodeURIComponent(target)}`;
+      const query = /^\d+$/.test(target) ? `id=eq.${target}` : `enrollment_id=eq.${encodeURIComponent(target.toUpperCase())}`;
       const wr = await sbWriteSchemaSafe(`students?${query}`, "PATCH", {
         active_session_nonce: null,
         active_session_expires_at: null
@@ -313,27 +384,42 @@ module.exports = async function handler(req, res) {
       if (!wr.ok) {
         return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to clear active session." });
       }
+      if (Array.isArray(wr.data) && wr.data.length === 0) {
+        return res.status(404).json({ error: "Student not found." });
+      }
       return res.status(200).json({ success: true, message: "Student login session lock has been reset." });
     }
 
     const matchDelStudent = route.match(/^students\/([^/]+)$/);
     if (matchDelStudent && method === "DELETE") {
-      let enrollmentId = decodeURIComponent(matchDelStudent[1]).trim();
-      if (!isSafePathId(enrollmentId)) {
+      const target = decodeURIComponent(matchDelStudent[1]).trim();
+      if (!isSafePathId(target)) {
         return res.status(400).json({ error: "Invalid student identifier." });
       }
-      if (/^\d+$/.test(enrollmentId)) {
-        const s = await sbSelect(`students?id=eq.${enrollmentId}&limit=1&select=enrollment_id`);
-        if (s[0]) enrollmentId = s[0].enrollment_id;
+      const lookupQuery = /^\d+$/.test(target)
+        ? `students?id=eq.${target}&limit=1&select=enrollment_id`
+        : `students?enrollment_id=eq.${encodeURIComponent(target.toUpperCase())}&limit=1&select=enrollment_id`;
+      const found = await sbSelect(lookupQuery);
+      if (!found.length) {
+        return res.status(404).json({ error: "Student not found." });
       }
+      const enrollmentId = found[0].enrollment_id;
       const eEnc = encodeURIComponent(enrollmentId);
-      await Promise.all([
-        sbQuery(`class_alert_logs?enrollment_id=eq.${eEnc}`, { method: "DELETE" }).catch(() => null),
-        sbQuery(`payments?enrollment_id=eq.${eEnc}`, { method: "DELETE" }),
-        sbQuery(`lesson_progress?enrollment_id=eq.${eEnc}`, { method: "DELETE" }),
-        sbQuery(`quiz_results?enrollment_id=eq.${eEnc}`, { method: "DELETE" }),
-        sbQuery(`students?enrollment_id=eq.${eEnc}`, { method: "DELETE" })
-      ]);
+
+      await sbQuery(`class_alert_logs?enrollment_id=eq.${eEnc}`, { method: "DELETE" }).catch(() => null);
+      for (const tbl of ["payments", "lesson_progress", "quiz_results"]) {
+        const dr = await sbQuery(`${tbl}?enrollment_id=eq.${eEnc}`, { method: "DELETE" });
+        if (!dr.ok) return res.status(500).json({ error: `Failed deleting student records (${tbl}).` });
+      }
+      const stDel = await sbQuery(`students?enrollment_id=eq.${eEnc}`, {
+        method: "DELETE",
+        headers: { Prefer: "return=representation" }
+      });
+      if (!stDel.ok) return res.status(500).json({ error: "Failed deleting student record." });
+      const deletedRows = await stDel.json().catch(() => null);
+      if (Array.isArray(deletedRows) && deletedRows.length === 0) {
+        return res.status(404).json({ error: "Student not found." });
+      }
       return res.status(200).json({ success: true });
     }
 
@@ -349,7 +435,21 @@ module.exports = async function handler(req, res) {
       if (!student_class) return res.status(400).json({ error: "Invalid class selected (VI to X required)." });
       if (!title || !video_url) return res.status(400).json({ error: "Valid lesson title and https/http video link are required." });
 
-      const wr = await sbWriteSchemaSafe("lessons", "POST", { student_class, subject, title, video_url, lesson_type, description, duration_minutes });
+      let course_id;
+      const courses = await sbSelect(`courses?student_class=eq.${encodeURIComponent(student_class)}&select=id,subject`).catch(() => []);
+      const matchedCourse = courses.find(c => String(c.subject || "").toLowerCase() === subject.toLowerCase());
+      if (matchedCourse && matchedCourse.id) course_id = matchedCourse.id;
+
+      const wr = await sbWriteSchemaSafe("lessons", "POST", {
+        ...(course_id ? { course_id } : {}),
+        student_class,
+        subject,
+        title,
+        video_url,
+        lesson_type,
+        description,
+        duration_minutes
+      });
       if (!wr.ok) return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to publish lesson." });
       return res.status(201).json({ success: true });
     }
@@ -360,8 +460,15 @@ module.exports = async function handler(req, res) {
       if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: "Invalid lesson ID." });
       await sbQuery(`class_alert_logs?lesson_id=eq.${id}`, { method: "DELETE" }).catch(() => null);
       await sbQuery(`lesson_progress?lesson_id=eq.${id}`, { method: "DELETE" }).catch(() => null);
-      const r = await sbQuery(`lessons?id=eq.${id}`, { method: "DELETE" });
+      const r = await sbQuery(`lessons?id=eq.${id}`, {
+        method: "DELETE",
+        headers: { Prefer: "return=representation" }
+      });
       if (!r.ok) return res.status(400).json({ error: "Failed to delete lesson." });
+      const deleted = await r.json().catch(() => null);
+      if (Array.isArray(deleted) && deleted.length === 0) {
+        return res.status(404).json({ error: "Lesson not found." });
+      }
       return res.status(200).json({ success: true });
     }
 
@@ -386,9 +493,21 @@ module.exports = async function handler(req, res) {
     if (matchDelNote && method === "DELETE") {
       const id = Number(matchDelNote[1]);
       if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: "Invalid note ID." });
-      const r = await sbQuery(`study_notes?id=eq.${id}`, { method: "DELETE" });
+      const r = await sbQuery(`study_notes?id=eq.${id}`, {
+        method: "DELETE",
+        headers: { Prefer: "return=representation" }
+      });
       if (!r.ok) return res.status(400).json({ error: "Failed to delete note." });
+      const deleted = await r.json().catch(() => null);
+      if (Array.isArray(deleted) && deleted.length === 0) {
+        return res.status(404).json({ error: "Note not found." });
+      }
       return res.status(200).json({ success: true });
+    }
+
+    if (route === "announcements" && method === "GET") {
+      const announcements = await sbSelectAll("announcements?order=created_at.desc&select=*");
+      return res.status(200).json({ announcements });
     }
 
     if (route === "announcements" && method === "POST") {
@@ -399,6 +518,22 @@ module.exports = async function handler(req, res) {
       const wr = await sbWriteSchemaSafe("announcements", "POST", { title, message, type, is_active: true });
       if (!wr.ok) return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to publish announcement." });
       return res.status(201).json({ success: true });
+    }
+
+    const matchDelAnnouncement = route.match(/^announcements\/([^/]+)$/);
+    if (matchDelAnnouncement && method === "DELETE") {
+      const id = Number(matchDelAnnouncement[1]);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: "Invalid announcement ID." });
+      const r = await sbQuery(`announcements?id=eq.${id}`, {
+        method: "DELETE",
+        headers: { Prefer: "return=representation" }
+      });
+      if (!r.ok) return res.status(400).json({ error: "Failed to delete announcement." });
+      const deleted = await r.json().catch(() => null);
+      if (Array.isArray(deleted) && deleted.length === 0) {
+        return res.status(404).json({ error: "Announcement not found." });
+      }
+      return res.status(200).json({ success: true });
     }
 
     if (route === "alerts" && method === "GET") {
@@ -428,22 +563,28 @@ module.exports = async function handler(req, res) {
       const students = await sbSelect(`students?enrollment_id=eq.${encodeURIComponent(enrollmentId)}&limit=1&select=*`);
       const student = students[0];
       if (!student) return res.status(404).json({ error: "Student not found." });
-      if (!normalizeIndianMobile(student.parent_mobile)) {
-        return res.status(400).json({ error: "This student has not added a valid Parent/Guardian mobile number yet." });
+      const hasStudentMobile = Boolean(normalizeIndianMobile(student.mobile));
+      const hasParentMobile = Boolean(normalizeIndianMobile(student.parent_mobile));
+      if (!hasStudentMobile && !hasParentMobile) {
+        return res.status(400).json({ error: "Neither student mobile nor parent mobile is valid for sending alerts." });
       }
 
       let lesson = {
-        id: lessonId,
+        id: 0,
         title: clean(body.lessonTitle, 150) || "Pending Class Reminder",
         subject: clean(body.subject, 60) || "Class Reminder"
       };
       if (lessonId) {
         const lList = await sbSelect(`lessons?id=eq.${lessonId}&limit=1&select=*`).catch(() => []);
-        if (lList[0]) lesson = lList[0];
+        if (!lList[0]) {
+          return res.status(404).json({ error: `Lesson #${lessonId} not found.` });
+        }
+        lesson = lList[0];
       }
 
       const dispatch = await dispatchStudentAndParentAlert({ student, lesson, alertType });
-      if (lesson.id) {
+      const succeeded = ["sent", "partial", "email_fallback"].includes(dispatch.deliveryStatus);
+      if (lesson.id && succeeded) {
         await sbWriteSchemaSafe("class_alert_logs", "POST", {
           enrollment_id: student.enrollment_id,
           lesson_id: lesson.id,
@@ -456,6 +597,13 @@ module.exports = async function handler(req, res) {
         }).catch(() => null);
       }
 
+      if (dispatch.deliveryStatus === "failed") {
+        return res.status(502).json({
+          success: false,
+          error: "Alert delivery failed across all configured providers.",
+          ...dispatch
+        });
+      }
       return res.status(200).json({ success: true, ...dispatch });
     }
 

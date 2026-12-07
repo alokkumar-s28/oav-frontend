@@ -51,7 +51,7 @@
         href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="OAV3.CSS?v=8.3">
+    <link rel="stylesheet" href="OAV3.CSS?v=8.4">
     <style>
         body {
             background: #f1f5f9;
@@ -926,27 +926,32 @@
 
         /* PRINT STYLES: 300DPI CRISP ADMIT CARD PRINTING */
         @media print {
-            body * {
-                visibility: hidden !important;
+            html,
+            body {
+                height: auto !important;
+                overflow: visible !important;
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
             }
 
-            #idCardModal,
-            #idCardModal * {
-                visibility: visible !important;
+            body > *:not(#idCardModal) {
+                display: none !important;
             }
 
             #idCardModal {
-                position: absolute !important;
-                left: 0 !important;
-                top: 0 !important;
+                position: static !important;
+                left: auto !important;
+                top: auto !important;
                 width: 100% !important;
-                height: 100% !important;
+                height: auto !important;
                 background: #ffffff !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                padding: 0 !important;
+                padding: 20px 0 !important;
                 margin: 0 !important;
+                overflow: visible !important;
             }
 
             .modal-card {
@@ -1300,7 +1305,7 @@
                 </div>
                 <div class="parent-input-group">
                     <label for="parentMobileInput">Parent Mobile Number (Optional)</label>
-                    <input type="tel" id="parentMobileInput" class="parent-input" inputmode="numeric" maxlength="10"
+                    <input type="tel" id="parentMobileInput" class="parent-input" inputmode="numeric" maxlength="15"
                         placeholder="10-digit number (leave blank to clear)">
                 </div>
                 <div class="parent-form-actions">
@@ -1575,8 +1580,8 @@
         </div>
     </div>
 
-    <script src="supabase-client.js?v=7.0"></script>
-    <script src="dashboard.js?v=7.2"></script>
+    <script src="supabase-client.js?v=7.1"></script>
+    <script src="dashboard.js?v=7.3"></script>
 </body>
 
 </html>

@@ -185,6 +185,8 @@ window.studyEngine = (function () {
         if (!isAuthorized) {
             const sGrid = document.querySelector('.subjects-grid');
             if (sGrid) sGrid.innerHTML = '<p style="color:#64748b; text-align:center; grid-column:1 / -1;">Log in with your verified student ID to explore subject filters.</p>';
+            const qBox = document.getElementById('interactiveQuizContainer');
+            if (qBox) qBox.innerHTML = '<div class="empty-state-box"><p style="color:#475569; margin:0;">Please log in with your verified student account to unlock interactive chapter quizzes.</p></div>';
             const liveSection = document.getElementById('live');
             if (liveSection) {
                 const schedGrid = liveSection.querySelector('.schedule-grid');
@@ -253,7 +255,7 @@ window.studyEngine = (function () {
 
         const banner = document.createElement('div');
         banner.id = 'adminFloatingPreviewBar';
-        banner.style.cssText = 'position:sticky; top:0; left:0; right:0; width:100%; z-index:99999; background:#091a38; color:#ffffff; padding:8px 16px; font-size:0.82rem; font-weight:700; display:flex; align-items:center; justify-content:space-between; border-bottom:2px solid #3b82f6; box-shadow:0 4px 14px rgba(0,0,0,0.35); flex-wrap:wrap; gap:8px; box-sizing:border-box;';
+        banner.style.cssText = 'position:relative; width:100%; z-index:1001; background:#091a38; color:#ffffff; padding:8px 16px; font-size:0.82rem; font-weight:700; display:flex; align-items:center; justify-content:space-between; border-bottom:2px solid #3b82f6; box-shadow:0 4px 14px rgba(0,0,0,0.35); flex-wrap:wrap; gap:8px; box-sizing:border-box;';
         banner.innerHTML = `
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span style="background:#dc2626; color:#fff; font-size:0.72rem; padding:3px 8px; border-radius:4px; font-weight:800; letter-spacing:0.5px;">
@@ -791,7 +793,7 @@ window.studyEngine = (function () {
                     <span class="subject-capsule-count">${totalItems}</span>
                 </button>
                 ${allSubjectList.map(sub => {
-            const count = classLessons.filter(l => (l.subject || '').toLowerCase() === sub.name.toLowerCase()).length +
+            const count = classLessons.filter(l => l.lesson_type !== 'live' && (l.subject || '').toLowerCase() === sub.name.toLowerCase()).length +
                 classNotes.filter(n => (n.subject || '').toLowerCase() === sub.name.toLowerCase()).length;
             const isSel = activeSubject.toLowerCase() === sub.name.toLowerCase();
             return `
@@ -890,7 +892,8 @@ window.studyEngine = (function () {
         if (!grid) return;
 
         grid.innerHTML = allSubjectList.map(sub => {
-            const vCount = classLessons.filter(l => (l.subject || '').toLowerCase() === sub.name.toLowerCase()).length;
+            const vCount = classLessons.filter(l => l.lesson_type !== 'live' && (l.subject || '').toLowerCase() === sub.name.toLowerCase()).length;
+            const liveSubCount = classLessons.filter(l => l.lesson_type === 'live' && (l.subject || '').toLowerCase() === sub.name.toLowerCase()).length;
             const nCount = classNotes.filter(n => (n.subject || '').toLowerCase() === sub.name.toLowerCase()).length;
             const isSelected = activeSubject.toLowerCase() === sub.name.toLowerCase();
 
@@ -908,6 +911,7 @@ window.studyEngine = (function () {
                             <span><i class="fas fa-play-circle"></i> ${vCount} Videos</span>
                             <span class="dot-sep">•</span>
                             <span><i class="fas fa-file-alt"></i> ${nCount} Notes</span>
+                            ${liveSubCount > 0 ? `<span class="dot-sep">•</span><span style="color:#dc2626;"><i class="fas fa-broadcast-tower"></i> ${liveSubCount} Live</span>` : ''}
                         </div>
                         <div class="subject-action-btn ${isSelected ? 'active-badge' : ''}">
                             <span>${isSelected ? '✓ Filter Active' : 'Explore Subject →'}</span>
@@ -1127,16 +1131,17 @@ window.studyEngine = (function () {
                             <h3 class="material-title">${escapeHtml(note.title)}</h3>
                             ${note.content ? `<p class="material-desc">${escapeHtml(note.content.slice(0, 110))}${note.content.length > 110 ? '...' : ''}</p>` : ''}
                         </div>
-                        <div class="material-card-actions">
+                        <div class="material-card-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
                             ${safeFileUrl ? `
-                                <a href="${escapeHtml(safeFileUrl)}" target="_blank" rel="noopener" class="watch-btn" style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; width:100%; box-sizing:border-box;">
-                                    <i class="fas fa-file-download"></i> Download / View PDF
+                                <a href="${escapeHtml(safeFileUrl)}" target="_blank" rel="noopener" class="watch-btn" style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; flex:1 1 130px; box-sizing:border-box;">
+                                    <i class="fas fa-file-download"></i> PDF Link
                                 </a>
-                            ` : `
-                                <button class="watch-btn" onclick="studyEngine.viewCustomNote(${note.id})" style="width:100%; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
-                                    <i class="fas fa-book-open"></i> Read Study Notes
+                            ` : ''}
+                            ${(!safeFileUrl || (note.content && String(note.content).trim())) ? `
+                                <button class="watch-btn" onclick="studyEngine.viewCustomNote(${note.id})" style="flex:1 1 130px; display:inline-flex; align-items:center; justify-content:center; gap:8px; ${safeFileUrl ? 'background:#0f172a !important;' : ''}">
+                                    <i class="fas fa-book-open"></i> Read Notes
                                 </button>
-                            `}
+                            ` : ''}
                         </div>
                     </div>
                 `;
@@ -1562,10 +1567,20 @@ window.studyEngine = (function () {
         `;
 
         const form = document.getElementById('studyQuizForm');
+        let quizAlreadySubmitted = false;
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            let score = 0;
+            if (quizAlreadySubmitted) return;
+            quizAlreadySubmitted = true;
 
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.style.opacity = '0.65';
+            }
+            form.querySelectorAll('input[type="radio"]').forEach(inp => { inp.disabled = true; });
+
+            let score = 0;
             questions.forEach((q, idx) => {
                 const selected = form.querySelector(`input[name="q_${idx}"]:checked`);
                 const expBox = document.getElementById(`q_exp_${idx}`);
@@ -1595,22 +1610,39 @@ window.studyEngine = (function () {
                 <div style="background:${percent >= 70 ? '#ecfdf5' : '#eff6ff'}; border:1.5px solid ${percent >= 70 ? '#10b981' : '#3b82f6'}; border-radius:12px; padding:18px; text-align:center;">
                     <h3 style="margin:0 0 6px; color:${percent >= 70 ? '#065f46' : '#1e40af'};">Your Score: ${score} / ${questions.length} (${percent}%)</h3>
                     <p style="margin:0; font-size:0.92rem; color:${percent >= 70 ? '#047857' : '#1e3a8a'};">${percent === 100 ? '🌟 Outstanding! Full Marks!' : (percent >= 70 ? '🎉 Great Job! Keep up the momentum!' : '📚 Good practice! Review the explanations above.')}</p>
+                    <p id="quizSyncNote" style="margin:6px 0 0; font-size:0.8rem; color:#64748b;"><i class="fas fa-spinner fa-spin"></i> Saving score to your profile...</p>
                 </div>
             `;
 
             try {
-                await fetch(`${API_BASE}/api/quiz`, {
+                const r = await fetch(`${API_BASE}/api/quiz`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
                     body: JSON.stringify({
                         class: currentGrade,
-                        subject: 'Comprehensive',
+                        subject: activeSubject !== 'All' ? activeSubject : 'Comprehensive',
                         score,
                         total: questions.length
                     })
                 });
-            } catch (err) { }
+                const syncEl = document.getElementById('quizSyncNote');
+                if (syncEl) {
+                    if (r.ok) {
+                        syncEl.innerHTML = '<i class="fas fa-check-circle" style="color:#10b981;"></i> Score recorded on your Student Dashboard!';
+                        syncEl.style.color = '#059669';
+                    } else {
+                        const errJson = await r.json().catch(() => ({}));
+                        syncEl.textContent = errJson.error || 'Could not save quiz score (login required).';
+                        syncEl.style.color = '#b45309';
+                    }
+                }
+            } catch (err) {
+                const syncEl = document.getElementById('quizSyncNote');
+                if (syncEl) {
+                    syncEl.textContent = 'Practice score calculated locally (server unreachable).';
+                }
+            }
         });
     }
 

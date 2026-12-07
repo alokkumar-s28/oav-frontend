@@ -47,6 +47,12 @@ html {
   background-color: #091a38;
   scroll-behavior: smooth;
   font-size: 16px;
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+section[id] {
+  scroll-margin-top: 88px;
 }
 
 body {
@@ -58,6 +64,7 @@ body {
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -1817,7 +1824,7 @@ select.form-control {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 960px) {
   .mobile-menu-btn {
     display: flex;
     align-items: center;
@@ -1868,7 +1875,9 @@ select.form-control {
     align-items: center;
     gap: 10px;
   }
+}
 
+@media (max-width: 768px) {
   section {
     padding: 48px 0;
   }

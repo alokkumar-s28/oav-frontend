@@ -137,7 +137,7 @@
         href="https://fonts.googleapis.com/css2?family=Noto+Sans+Oriya:wght@700;800&family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="OAV3.CSS?v=8.3">
+    <link rel="stylesheet" href="OAV3.CSS?v=8.4">
 </head>
 
 <body>
@@ -792,8 +792,8 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="mobileNumber"><i class="fas fa-phone"></i> Mobile Number *</label>
-                        <input type="tel" id="mobileNumber" class="form-control" placeholder="10-digit mobile"
-                            maxlength="10" required>
+                        <input type="tel" id="mobileNumber" class="form-control" placeholder="10-digit mobile (+91 optional)"
+                            maxlength="15" required>
                         <div class="error-message" id="mobileError">Enter a valid 10-digit mobile number starting with
                             6-9</div>
                     </div>
@@ -831,7 +831,7 @@
                 </div>
 
                 <!-- OAV District & School Selection -->
-                <div class="form-group" id="oavDistrictGroup">
+                <div class="form-group" id="oavDistrictGroup" style="display: none;">
                     <label for="city"><i class="fas fa-map-marker-alt"></i> Select Your District (Odisha) *</label>
                     <select id="city" class="form-control">
                         <option value="">Select District</option>
@@ -1061,9 +1061,9 @@
 
     <!-- QR Code Generator Library & Main Script -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="supabase-client.js?v=7.0"></script>
-    <script src="notification-service.js?v=6.0"></script>
-    <script src="OAV3.JS?v=6.2"></script>
+    <script src="supabase-client.js?v=7.1"></script>
+    <script src="notification-service.js?v=6.1"></script>
+    <script src="OAV3.JS?v=6.3"></script>
 </body>
 
 </html>

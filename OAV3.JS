@@ -388,7 +388,7 @@ const INDIA_STATE_DISTRICTS = {
     "Odisha": [
         "Angul", "Balangir", "Balasore", "Bargarh", "Bhadrak", "Boudh", "Cuttack", "Deogarh",
         "Dhenkanal", "Gajapati", "Ganjam", "Jagatsinghpur", "Jajapur", "Jharsuguda", "Kalahandi",
-        "Kandhamal", "Kendrapara", "Kendujhar", "Khordha (Bhubaneswar)", "Koraput", "Malkangiri",
+        "Kandhamal", "Kendrapara", "Kendujhar", "Khordha", "Koraput", "Malkangiri",
         "Mayurbhanj", "Nabarangpur", "Nayagarh", "Nuapada", "Puri", "Rayagada", "Sambalpur",
         "Subarnapur", "Sundargarh"
     ],
@@ -765,9 +765,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                 e.preventDefault();
                 this.style.borderColor = '#cbd5e1';
                 this.style.background = '#f8fafc';
-                const files = e.dataTransfer.files;
-                if (files.length > 0) {
-                    screenshotInput.files = files;
+                const files = e.dataTransfer ? e.dataTransfer.files : null;
+                if (files && files.length > 0 && typeof DataTransfer !== 'undefined') {
+                    try {
+                        const dt = new DataTransfer();
+                        dt.items.add(files[0]);
+                        screenshotInput.files = dt.files;
+                    } catch (_) {
+                        try { screenshotInput.files = files; } catch (_) { }
+                    }
                     screenshotInput.dispatchEvent(new Event('change'));
                 }
             });
@@ -783,6 +789,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast('Screenshot removed.', 'info');
         });
     }
+
+    // Sync initial district/school group visibility
+    if (typeof updateSchoolOptions === 'function') updateSchoolOptions();
 
     // Check active session once (updates nav CTA & auto-redirects active students unless ?stay=1 / ?home=1 / #enroll)
     await checkActiveSessionAndAutoLaunch();
@@ -819,9 +828,10 @@ async function checkActiveSessionAndAutoLaunch() {
 
         const authSlot = document.getElementById('authNavSlot');
         if (authSlot) {
+            const firstName = String(data.student.full_name || 'Student').trim().split(/\s+/)[0] || 'Student';
             authSlot.innerHTML = `
                 <a href="dashboard.html" class="nav-cta" style="background:#10b981 !important; color:#ffffff !important; display:inline-flex; align-items:center; gap:8px; box-shadow:0 4px 14px rgba(16,185,129,0.4);">
-                    <i class="fas fa-user-graduate"></i> My Dashboard (${escapeHtml(data.student.full_name.split(' ')[0])})
+                    <i class="fas fa-user-graduate"></i> My Dashboard (${escapeHtml(firstName)})
                 </a>
             `;
         }
@@ -988,19 +998,20 @@ function resetEnrollmentForm() {
     if (sPrev) sPrev.style.display = 'none';
     if (sArea) sArea.style.display = '';
 
-    if (citySelect) citySelect.required = true;
+    if (citySelect) citySelect.required = false;
     if (schoolGroup) schoolGroup.style.display = 'none';
     if (schoolSelect) {
         schoolSelect.innerHTML = '<option value="">Select School</option>';
         schoolSelect.required = false;
     }
-    if (oavDistrictGroup) oavDistrictGroup.style.display = 'block';
+    if (oavDistrictGroup) oavDistrictGroup.style.display = 'none';
     if (cbseStateGroup) cbseStateGroup.style.display = 'none';
     if (cbseDistrictGroup) cbseDistrictGroup.style.display = 'none';
     if (cbseSchoolGroup) cbseSchoolGroup.style.display = 'none';
     if (cbseStateSelect) cbseStateSelect.value = '';
     if (cbseDistrictSelect) cbseDistrictSelect.innerHTML = '<option value="">Select District</option>';
     if (cbseSchoolName) cbseSchoolName.value = '';
+    updateSchoolOptions();
 
     // Clear all errors
     document.querySelectorAll('.error-message').forEach(el => el.classList.remove('show'));
@@ -1086,8 +1097,10 @@ function updateSchoolOptions() {
             if (schoolSelect) schoolSelect.required = false;
         }
     } else {
-        if (oavDistrictGroup) oavDistrictGroup.style.display = 'block';
+        if (oavDistrictGroup) oavDistrictGroup.style.display = 'none';
         if (schoolGroup) schoolGroup.style.display = 'none';
+        if (citySelect) citySelect.required = false;
+        if (schoolSelect) schoolSelect.required = false;
         if (cbseStateGroup) cbseStateGroup.style.display = 'none';
         if (cbseDistrictGroup) cbseDistrictGroup.style.display = 'none';
         if (cbseSchoolGroup) cbseSchoolGroup.style.display = 'none';
@@ -1103,11 +1116,21 @@ function validateName(name) {
     const trimmed = name.trim();
     return trimmed.length >= 2 && trimmed.length <= 80 && /^[A-Za-z .'-]+$/.test(trimmed);
 }
+function normalizeClientMobile(raw) {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (/^[6-9]\d{9}$/.test(digits)) return digits;
+    if (/^0([6-9]\d{9})$/.test(digits)) return digits.slice(1);
+    if (/^91([6-9]\d{9})$/.test(digits)) return digits.slice(2);
+    if (/^0091([6-9]\d{9})$/.test(digits)) return digits.slice(4);
+    return '';
+}
 function validateMobile(mobile) {
-    return /^[6-9]\d{9}$/.test(mobile);
+    return Boolean(normalizeClientMobile(mobile));
 }
 function validateEmail(email) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean || clean.length > 120 || /[,;<>"'\s\\]|\.\./.test(clean)) return false;
+    return /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(clean);
 }
 
 function showError(elementId, messageId, show = true) {
@@ -1212,12 +1235,13 @@ if (enrollmentForm) {
 
         currentEnrollmentId = generateEnrollmentId();
         currentStudentName = name;
-        currentStudentMobile = mobile;
+        const normalizedMobile = normalizeClientMobile(mobile);
+        currentStudentMobile = normalizedMobile;
 
         const payload = {
             enrollmentId: currentEnrollmentId,
             name,
-            mobile,
+            mobile: normalizedMobile,
             email,
             schoolType,
             class: studentClass,
@@ -1232,52 +1256,29 @@ if (enrollmentForm) {
                 body: JSON.stringify(payload)
             });
 
-            if (res.ok) {
-                const data = await res.json();
-                if (data.enrollmentId) currentEnrollmentId = data.enrollmentId;
-            } else {
-                const data = await res.json().catch(() => ({}));
-                if (res.status !== 404 && res.status !== 502) {
-                    console.error('Enrollment API error:', res.status, data);
-                    const serverError = data && typeof data.error === 'string' ? data.error.trim() : '';
-                    const msg = serverError
-                        ? serverError
-                        : (res.status >= 500
-                            ? `Enrollment service error (HTTP ${res.status}). Please try again in a minute or call +91 89175 31123.`
-                            : 'Please check your enrollment details and try again.');
-                    showToast(msg, 'error');
-                    if (submitBtn) {
-                        submitBtn.disabled = false;
-                        submitBtn.innerHTML = origText;
-                    }
-                    return;
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                console.error('Enrollment API error:', res.status, data);
+                const serverError = data && typeof data.error === 'string' ? data.error.trim() : '';
+                const msg = serverError || (res.status >= 500
+                    ? `Enrollment service unavailable right now (HTTP ${res.status}). Please try again in a minute or call +91 89175 31123.`
+                    : 'Could not save enrollment. Please check your details and try again.');
+                showToast(msg, 'error');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = origText;
                 }
-                console.warn('Backend enrollment note:', data.error);
+                return;
             }
+            if (data.enrollmentId) currentEnrollmentId = data.enrollmentId;
         } catch (netErr) {
-            console.info('Backend unreachable, saving enrollment locally:', netErr.message);
-        }
-
-        // Save student locally as well for offline resilience
-        try {
-            const localStudents = JSON.parse(localStorage.getItem('oav_students') || '[]');
-            localStudents.push({ ...payload, status: 'pending_payment', createdAt: new Date().toISOString() });
-            localStorage.setItem('oav_students', JSON.stringify(localStudents));
-            localStorage.setItem('oav_current_student', JSON.stringify({
-                enrollment_id: currentEnrollmentId,
-                full_name: name,
-                mobile,
-                email,
-                student_class: studentClass,
-                city: finalCity,
-                school: payload.school,
-                status: 'pending_payment'
-            }));
-        } catch (e) { }
-
-        // Send real-time enrollment notification to admin email
-        if (typeof NotificationService !== 'undefined' && NotificationService.sendEnrollmentNotification) {
-            NotificationService.sendEnrollmentNotification(payload);
+            console.error('Enrollment network error:', netErr);
+            showToast('Unable to connect to enrollment server. Please check your internet connection and try again, or call +91 89175 31123.', 'error');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = origText;
+            }
+            return;
         }
 
         // Success state
@@ -1425,57 +1426,19 @@ if (paymentForm) {
 
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                if (res.status === 404 || res.status === 502) {
-                    console.warn('Backend payment route unavailable, continuing with client-side fallback');
-                } else {
-                    showToast(data.error || 'Failed to submit payment. Please verify your details.', 'error');
-                    submitPaymentBtn.innerHTML = origText;
-                    submitPaymentBtn.disabled = false;
-                    return;
-                }
-            } else {
-                driveFileUrl = data.driveFileUrl || '';
-                driveUploaded = Boolean(data.driveUploaded || driveFileUrl);
+                showToast(data.error || `Failed to submit payment (HTTP ${res.status}). Please verify your details and try again.`, 'error');
+                submitPaymentBtn.innerHTML = origText;
+                submitPaymentBtn.disabled = false;
+                return;
             }
+            driveFileUrl = data.driveFileUrl || '';
+            driveUploaded = Boolean(data.driveUploaded || driveFileUrl);
         } catch (netErr) {
-            console.info('Backend unreachable, saving payment claim locally:', netErr.message);
-        }
-
-        // Save payment claim locally for offline verification
-        try {
-            const localPayments = JSON.parse(localStorage.getItem('oav_payments') || '[]');
-            localPayments.push({
-                enrollment_id: currentEnrollmentId,
-                transaction_id: tx || '',
-                payment_screenshot: paymentScreenshotData || '',
-                amount: 500,
-                payment_date: pDate,
-                payment_method: method,
-                status: 'pending_verification'
-            });
-            localStorage.setItem('oav_payments', JSON.stringify(localPayments));
-
-            // Update current student status to payment_review (pending admin approval)
-            const studentStr = localStorage.getItem('oav_current_student');
-            if (studentStr) {
-                const st = JSON.parse(studentStr);
-                st.status = 'payment_review';
-                localStorage.setItem('oav_current_student', JSON.stringify(st));
-            }
-        } catch (e) { }
-
-        // Send real-time payment claim notification to admin email
-        if (typeof NotificationService !== 'undefined' && NotificationService.sendPaymentNotification) {
-            NotificationService.sendPaymentNotification({
-                enrollmentId: currentEnrollmentId,
-                studentName: currentStudentName,
-                transactionId: tx || '(Screenshot attached)',
-                hasScreenshot: hasScreenshot,
-                paymentScreenshot: driveUploaded ? '' : (paymentScreenshotData || ''),
-                driveFileUrl: driveFileUrl,
-                paymentDate: pDate,
-                paymentMethod: method
-            });
+            console.error('Payment network error:', netErr);
+            showToast('Unable to connect to payment server. Please check your internet connection and try again, or call +91 89175 31123.', 'error');
+            submitPaymentBtn.innerHTML = origText;
+            submitPaymentBtn.disabled = false;
+            return;
         }
 
         paymentForm.style.display = 'none';
