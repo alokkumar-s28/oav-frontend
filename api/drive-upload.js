@@ -4,7 +4,6 @@ const {
   applySecurityHeaders,
   enforceRateLimit,
   isAdminRequest,
-  readStudentSessionToken,
   parseJsonBody,
   clean,
   normalizeEnrollmentId,
@@ -13,7 +12,7 @@ const {
   getDriveConfigFromEnv,
   uploadToConfiguredDrive
 } = require("./_security");
-const { sbSelect } = require("./_supabase");
+const { resolveSessionStudent } = require("./student");
 
 module.exports = async function handler(req, res) {
   applySecurityHeaders(req, res);
@@ -23,18 +22,13 @@ module.exports = async function handler(req, res) {
   }
   if (!enforceRateLimit(req, res, "drive_upload", 20)) return;
 
-  // Require either an authenticated admin OR an active authenticated student
+  // Require either an authenticated admin OR an active single-session authenticated student
   const adminOk = isAdminRequest(req);
   let student = null;
   if (!adminOk) {
-    const token = readStudentSessionToken(req);
-    if (token) {
-      const rows = await sbSelect(
-        `students?enrollment_id=eq.${encodeURIComponent(token.enrollmentId)}&limit=1&select=enrollment_id,full_name,student_class,status`
-      ).catch(() => []);
-      if (rows[0] && (rows[0].status === "active" || rows[0].status === "verified")) {
-        student = rows[0];
-      }
+    const resolved = await resolveSessionStudent(req);
+    if (resolved && (resolved.status === "active" || resolved.status === "verified")) {
+      student = resolved;
     }
   }
 

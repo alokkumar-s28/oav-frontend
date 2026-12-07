@@ -173,11 +173,15 @@ function signStudentPayload(exp, enrollmentId, nonce) {
   return crypto.createHmac("sha256", secret).update(`student:${exp}:${enrollmentId}:${nonce}`).digest("hex");
 }
 
-function makeStudentCookie(req, enrollmentId, expSec) {
+function generateSessionNonce() {
+  return crypto.randomBytes(8).toString("hex");
+}
+
+function makeStudentCookie(req, enrollmentId, expSec, nonceOverride) {
   const cleanId = normalizeEnrollmentId(enrollmentId);
   if (!cleanId) return "";
   const exp = String(expSec || (Math.floor(Date.now() / 1000) + STUDENT_SESSION_TTL_SEC));
-  const nonce = crypto.randomBytes(8).toString("hex");
+  const nonce = String(nonceOverride || "").trim() || generateSessionNonce();
   const sig = signStudentPayload(exp, cleanId, nonce);
   if (!sig) return "";
   return buildCookieString(STUDENT_COOKIE_NAME, `${exp}.${cleanId}.${nonce}.${sig}`, STUDENT_SESSION_TTL_SEC, req);
@@ -202,7 +206,7 @@ function readStudentSessionToken(req) {
   }
   const expected = signStudentPayload(expStr, cleanId, nonce);
   if (!expected || !safeCompare(sig, expected)) return null;
-  return { enrollmentId: cleanId, exp };
+  return { enrollmentId: cleanId, exp, nonce };
 }
 
 function parseJsonBody(req) {
@@ -388,6 +392,7 @@ module.exports = {
   makeStudentCookie,
   clearStudentCookie,
   readStudentSessionToken,
+  generateSessionNonce,
   parseJsonBody,
   clean,
   stripNewlines,

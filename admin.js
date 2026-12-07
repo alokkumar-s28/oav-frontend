@@ -740,7 +740,7 @@ function renderView() {
                                 <i class="fas fa-phone" style="color:#10b981; font-size:0.8rem;"></i> ${escapeHtml(s.mobile)}<br>
                                 ${s.parent_mobile
                     ? `<small style="color:#1d4ed8; font-weight:600; display:inline-block; margin:2px 0;"><i class="fas fa-user-shield"></i> Parent: ${escapeHtml(s.parent_mobile)}</small><br>`
-                    : `<small style="background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:4px; font-weight:700; display:inline-block; margin:2px 0;"><i class="fas fa-exclamation-triangle"></i> Missing Parent No.</small><br>`}
+                    : `<small style="background:#f1f5f9; color:#64748b; padding:1px 6px; border-radius:4px; font-weight:600; display:inline-block; margin:2px 0;">Parent: Optional (Not Added)</small><br>`}
                                 <small style="color:#64748b;">${escapeHtml(s.email)}</small>
                             </td>
                             <td><strong style="color:#1e3a8a;">Class ${escapeHtml(s.student_class)}</strong></td>
@@ -748,12 +748,16 @@ function renderView() {
                                 <strong>${escapeHtml(s.city)}</strong><br>
                                 <small style="color:#64748b;">${escapeHtml(s.school || 'State / Private')}</small>
                             </td>
-                            <td><span class="status-badge ${escapeHtml(s.status)}">${escapeHtml(String(s.status).replace(/_/g, ' '))}</span></td>
+                            <td>
+                                <span class="status-badge ${escapeHtml(s.status)}">${escapeHtml(String(s.status).replace(/_/g, ' '))}</span>
+                                ${s.session_active ? `<br><small style="color:#059669; font-weight:700; display:inline-flex; align-items:center; gap:4px; margin-top:4px;"><i class="fas fa-circle" style="font-size:0.45rem;"></i> Logged In</small>` : ''}
+                            </td>
                             <td>
                                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                     <button class="btn-admin btn-admin-secondary" style="padding:6px 10px; font-size:0.82rem;" data-action="toggle-status" data-id="${escapeHtml(s.enrollment_id)}" data-status="${escapeHtml(s.status)}">
                                         ${s.status === 'verified' || s.status === 'active' ? '<i class="fas fa-ban"></i> Suspend' : '<i class="fas fa-check-circle"></i> Activate'}
                                     </button>
+                                    ${s.session_active ? `<button class="btn-admin btn-admin-secondary" style="padding:6px 10px; font-size:0.82rem;" data-action="reset-session" data-id="${escapeHtml(s.enrollment_id)}" title="End active single-device login lock"><i class="fas fa-user-slash"></i> End Session</button>` : ''}
                                     <button class="btn-admin btn-admin-danger" style="padding:6px 10px; font-size:0.82rem;" data-action="delete-student" data-id="${escapeHtml(s.enrollment_id)}" data-name="${escapeHtml(s.full_name)}" title="Permanently remove student">
                                         <i class="fas fa-trash-alt"></i> Remove
                                     </button>
@@ -1067,6 +1071,18 @@ document.addEventListener("click", async (e) => {
             await loadAdminData();
         } catch (err) {
             alert("Failed to remove student: " + err.message);
+        }
+    }
+
+    // 4b. Reset Active Login Session Lock
+    else if (action === "reset-session") {
+        if (!confirm(`End the active login session for student ${id}? They will need to log in again.`)) return;
+        try {
+            await adminFetch(`/api/admin/students/${encodeURIComponent(id)}/reset-session`, { method: "POST" });
+            alert(`✅ Active session cleared for ${id}. The student can now log in cleanly.`);
+            await loadAdminData();
+        } catch (err) {
+            alert("Failed to reset session: " + err.message);
         }
     }
 

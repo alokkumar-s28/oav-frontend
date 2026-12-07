@@ -47,7 +47,9 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="OAV3.CSS?v=8.1">
     <style>
@@ -108,12 +110,29 @@
         }
 
         @media (max-width: 520px) {
-            .dash-logo-img { height: 38px; }
-            .dash-logo-main { font-size: 1.08rem; letter-spacing: 0.4px; }
-            .dash-logo-sub { font-size: 0.62rem; letter-spacing: 1.2px; }
-            .dash-nav-links { gap: 6px; }
+            .dash-logo-img {
+                height: 38px;
+            }
+
+            .dash-logo-main {
+                font-size: 1.08rem;
+                letter-spacing: 0.4px;
+            }
+
+            .dash-logo-sub {
+                font-size: 0.62rem;
+                letter-spacing: 1.2px;
+            }
+
+            .dash-nav-links {
+                gap: 6px;
+            }
+
             .dash-nav-links a,
-            .dash-nav-links button { padding: 6px 10px !important; font-size: 0.78rem !important; }
+            .dash-nav-links button {
+                padding: 6px 10px !important;
+                font-size: 0.78rem !important;
+            }
         }
 
         .dash-container {
@@ -154,7 +173,7 @@
             filter: drop-shadow(0 0 24px rgba(245, 158, 11, 0.4));
         }
 
-        .profile-banner > *:not(.profile-banner-konark) {
+        .profile-banner>*:not(.profile-banner-konark) {
             position: relative;
             z-index: 1;
         }
@@ -276,8 +295,15 @@
         }
 
         @keyframes dashPulseBorder {
-            0%, 100% { box-shadow: 0 8px 24px rgba(245, 158, 11, 0.14); }
-            50% { box-shadow: 0 8px 28px rgba(245, 158, 11, 0.34); }
+
+            0%,
+            100% {
+                box-shadow: 0 8px 24px rgba(245, 158, 11, 0.14);
+            }
+
+            50% {
+                box-shadow: 0 8px 28px rgba(245, 158, 11, 0.34);
+            }
         }
 
         .parent-gate-head {
@@ -1217,30 +1243,38 @@
             </div>
         </section>
 
-        <!-- Mandatory Parent / Guardian Mobile Gate Banner -->
-        <section class="parent-gate-banner" id="parentGateBanner" aria-live="polite">
+        <!-- Optional Parent / Guardian Mobile Banner (opened on demand from Dashboard) -->
+        <section class="parent-gate-banner" id="parentGateBanner" aria-live="polite" style="display: none;">
             <div class="parent-gate-head">
                 <div class="parent-gate-icon"><i class="fas fa-user-shield"></i></div>
                 <div>
                     <h2 style="margin:0 0 4px; font-size:1.15rem; color:#78350f; font-weight:800;">
-                        Parent / Guardian Mobile Number Required to Unlock Classes
+                        Optional: Parent / Guardian Mobile for Attendance Alerts
                     </h2>
                     <p style="margin:0; color:#92400e; font-size:0.92rem; line-height:1.5;">
-                        Before entering your Class Study Portal, please add your Parent/Guardian's 10-digit mobile number. Automated class attendance &amp; incomplete lesson alerts will be sent to both your number and your parent's number.
+                        Adding a Parent/Guardian 10-digit mobile number is completely <strong>optional</strong>.
+                        You can access all Study Rooms and Classes right away. Add a parent number if you also want
+                        lesson reminders sent to your parent, or leave it blank to clear it.
                     </p>
                 </div>
             </div>
             <form id="parentGateForm" class="parent-form-row">
                 <div class="parent-input-group">
                     <label for="parentNameInput">Parent / Guardian Name (Optional)</label>
-                    <input type="text" id="parentNameInput" class="parent-input" placeholder="e.g. Rajesh Kumar" maxlength="100" autocomplete="name">
+                    <input type="text" id="parentNameInput" class="parent-input" placeholder="e.g. Rajesh Kumar"
+                        maxlength="100" autocomplete="name">
                 </div>
                 <div class="parent-input-group">
-                    <label for="parentMobileInput">Parent Mobile Number *</label>
-                    <input type="tel" id="parentMobileInput" class="parent-input" inputmode="numeric" maxlength="10" placeholder="10-digit number (different from yours)" required>
+                    <label for="parentMobileInput">Parent Mobile Number (Optional)</label>
+                    <input type="tel" id="parentMobileInput" class="parent-input" inputmode="numeric" maxlength="10"
+                        placeholder="10-digit number (leave blank to clear)">
                 </div>
                 <button type="submit" id="parentGateSubmitBtn" class="parent-save-btn">
-                    <i class="fas fa-unlock-alt"></i> Save &amp; Unlock Classes
+                    <i class="fas fa-save"></i> Save Contact
+                </button>
+                <button type="button" id="dismissParentGateBtn" class="btn-dash-action"
+                    style="border:1px solid #cbd5e1; background:#ffffff; color:#475569;">
+                    Cancel
                 </button>
             </form>
             <div id="parentGateFeedback" class="parent-form-feedback"></div>
@@ -1283,9 +1317,11 @@
 
                 <!-- Unviewed / Incomplete Classes Reminder -->
                 <div class="dash-card" id="pendingClassesCard" style="display:none; border-color:#fed7aa;">
-                    <h2 style="color:#9a3412;"><i class="fas fa-bell" style="color:#ea580c;"></i> Classes Pending Completion</h2>
+                    <h2 style="color:#9a3412;"><i class="fas fa-bell" style="color:#ea580c;"></i> Classes Pending
+                        Completion</h2>
                     <p style="font-size:0.88rem; color:#7c2d12; margin:-8px 0 14px;">
-                        Complete pending lessons on time—if left unfinished for 24 hours, automated reminders are sent to both you and your parents.
+                        Complete pending lessons on time—if left unfinished for 24 hours, automated reminders are sent
+                        to both you and your parents.
                     </p>
                     <div id="pendingClassesList"></div>
                 </div>
@@ -1301,15 +1337,18 @@
 
             <!-- Right Column: Status, Receipts, Announcements -->
             <div>
-                <!-- Parent / Guardian Contact Card -->
+                <!-- Parent / Guardian Contact Card (Optional) -->
                 <div class="dash-card" id="parentContactCard">
-                    <h2><i class="fas fa-user-friends" style="color:#2563eb;"></i> Parent / Guardian Contact</h2>
-                    <div id="parentContactSummary" style="background:#f8fafc; border-radius:10px; padding:14px; border:1px solid #e2e8f0; margin-bottom:12px;">
-                        <p style="color:#64748b; font-size:0.9rem; margin:0;">Checking guardian phone status...</p>
+                    <h2><i class="fas fa-user-friends" style="color:#2563eb;"></i> Parent / Guardian Contact (Optional)
+                    </h2>
+                    <div id="parentContactSummary"
+                        style="background:#f8fafc; border-radius:10px; padding:14px; border:1px solid #e2e8f0; margin-bottom:12px;">
+                        <p style="color:#64748b; font-size:0.9rem; margin:0;">Optional: add a parent number for lesson
+                            reminders.</p>
                     </div>
                     <button type="button" class="btn-dash-action" id="editParentContactBtn"
                         style="width:100%; justify-content:center; border:1px solid #cbd5e1;">
-                        <i class="fas fa-edit"></i> Update Parent Mobile
+                        <i class="fas fa-edit"></i> Add / Update Parent Mobile
                     </button>
                 </div>
 
@@ -1501,7 +1540,7 @@
     </div>
 
     <script src="supabase-client.js?v=7.0"></script>
-    <script src="dashboard.js?v=7.1"></script>
+    <script src="dashboard.js?v=7.2"></script>
 </body>
 
 </html>

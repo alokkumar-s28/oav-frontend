@@ -42,7 +42,40 @@ let currentPayments = [];
 let studentCompletedIds = [];
 let studentViewedIds = [];
 let parentGateEventsBound = false;
-let shouldPromptParentOnLoad = new URLSearchParams(window.location.search).get("require_parent") === "1";
+let shouldOpenOptionalParentOnLoad = new URLSearchParams(window.location.search).get("add_parent") === "1";
+let sessionHeartbeatTimer = null;
+
+function stopSessionHeartbeat() {
+    if (sessionHeartbeatTimer) {
+        clearInterval(sessionHeartbeatTimer);
+        sessionHeartbeatTimer = null;
+    }
+}
+
+function startSessionHeartbeat() {
+    if (sessionHeartbeatTimer) return;
+    const ping = async () => {
+        if (document.visibilityState === "hidden") return;
+        try {
+            const res = await fetch(`${API_BASE}/api/student/heartbeat`, {
+                method: "POST",
+                credentials: "include"
+            });
+            if (res.status === 401 || res.status === 403) {
+                stopSessionHeartbeat();
+                try {
+                    localStorage.removeItem("oav_current_student");
+                    localStorage.removeItem("oav_student_session");
+                } catch (_) { }
+                window.location.replace("login.html?status=session_ended");
+            }
+        } catch (_) { }
+    };
+    sessionHeartbeatTimer = setInterval(ping, 4 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") ping();
+    });
+}
 
 function normalizeIndianMobile(raw) {
     if (!raw) return "";
@@ -59,17 +92,18 @@ function hasValidParentNumber(student) {
     return Boolean(pMob && pMob !== sMob);
 }
 
-function focusParentContactForm(showWarning) {
+function focusParentContactForm(showInfo) {
     const banner = document.getElementById("parentGateBanner");
     if (banner) {
+        banner.dataset.editing = "1";
         banner.style.display = "block";
         banner.scrollIntoView({ behavior: "smooth", block: "center" });
     }
     const feedback = document.getElementById("parentGateFeedback");
-    if (showWarning && feedback) {
+    if (showInfo && feedback) {
         feedback.style.display = "block";
-        feedback.style.color = "#b45309";
-        feedback.textContent = "Study Room is locked. Please save a valid 10-digit Parent/Guardian mobile number (different from your own) first.";
+        feedback.style.color = "#1d4ed8";
+        feedback.textContent = "Optional: Save a 10-digit Parent/Guardian mobile number for lesson alerts, or leave blank to clear it.";
     }
     const input = document.getElementById("parentMobileInput");
     if (input) {
@@ -81,22 +115,26 @@ function syncStudentLocalStorage() {
     if (!currentStudent) return;
     const cleanId = String(currentStudent.enrollment_id || "").trim().toUpperCase();
     const pMob = normalizeIndianMobile(currentStudent.parent_mobile);
-    const pName = currentStudent.parent_name || "";
+    const pName = pMob ? (currentStudent.parent_name || "") : "";
     try {
-        if (cleanId && pMob) {
-            localStorage.setItem(`oav_parent_contact_${cleanId}`, JSON.stringify({
-                parent_mobile: pMob,
-                parent_name: pName,
-                updatedAt: new Date().toISOString()
-            }));
+        if (cleanId) {
+            if (pMob) {
+                localStorage.setItem(`oav_parent_contact_${cleanId}`, JSON.stringify({
+                    parent_mobile: pMob,
+                    parent_name: pName,
+                    updatedAt: new Date().toISOString()
+                }));
+            } else {
+                localStorage.removeItem(`oav_parent_contact_${cleanId}`);
+            }
         }
         for (const key of ["oav_current_student", "oav_student_session"]) {
             const raw = localStorage.getItem(key);
             if (!raw) continue;
             const parsed = JSON.parse(raw);
             if (parsed && String(parsed.enrollment_id || "").trim().toUpperCase() === cleanId) {
-                parsed.parent_mobile = pMob || parsed.parent_mobile || null;
-                parsed.parent_name = pName || parsed.parent_name || null;
+                parsed.parent_mobile = pMob || null;
+                parsed.parent_name = pName || null;
                 localStorage.setItem(key, JSON.stringify(parsed));
             }
         }
@@ -111,11 +149,12 @@ function applyParentGateUI(shouldPrompt = false) {
     const banner = document.getElementById("parentGateBanner");
     const contactCard = document.getElementById("parentContactCard");
     const contactSummary = document.getElementById("parentContactSummary");
+    const editBtn = document.getElementById("editParentContactBtn");
     const nameInput = document.getElementById("parentNameInput");
     const mobileInput = document.getElementById("parentMobileInput");
 
     if (banner) {
-        if (!validParent) {
+        if (banner.dataset.editing === "1") {
             banner.style.display = "block";
             if (nameInput && !nameInput.value && currentStudent?.parent_name) {
                 nameInput.value = currentStudent.parent_name;
@@ -123,14 +162,14 @@ function applyParentGateUI(shouldPrompt = false) {
             if (mobileInput && !mobileInput.value && currentStudent?.parent_mobile) {
                 mobileInput.value = normalizeIndianMobile(currentStudent.parent_mobile) || currentStudent.parent_mobile;
             }
-        } else if (!banner.dataset.editing) {
+        } else {
             banner.style.display = "none";
         }
     }
 
     if (contactCard && contactSummary) {
+        contactCard.style.display = "block";
         if (validParent) {
-            contactCard.style.display = "block";
             const pMob = normalizeIndianMobile(currentStudent.parent_mobile);
             const pName = escapeHtml(currentStudent.parent_name || "Parent / Guardian");
             contactSummary.innerHTML = `
@@ -142,49 +181,47 @@ function applyParentGateUI(shouldPrompt = false) {
                         +91 ${escapeHtml(pMob)}
                     </div>
                     <span style="display:inline-flex; align-items:center; gap:5px; width:fit-content; margin-top:4px; background:#dcfce7; color:#166534; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:700;">
-                        <i class="fas fa-check-circle"></i> Parent Alerts Active
+                        <i class="fas fa-check-circle"></i> Parent Alerts Active (Optional)
                     </span>
                 </div>
             `;
+            if (editBtn) editBtn.innerHTML = `<i class="fas fa-edit"></i> Update / Remove Parent Mobile`;
         } else {
-            contactCard.style.display = "none";
+            contactSummary.innerHTML = `
+                <div style="display:flex; flex-direction:column; gap:4px;">
+                    <div style="font-weight:700; color:#475569; font-size:0.95rem;">
+                        <i class="fas fa-info-circle" style="color:#64748b; margin-right:6px;"></i>Not Added (Optional)
+                    </div>
+                    <p style="margin:0; color:#64748b; font-size:0.85rem; line-height:1.45;">
+                        All Study Rooms and Classes are unlocked. Add a parent mobile only if you also want lesson alerts sent to your guardian.
+                    </p>
+                </div>
+            `;
+            if (editBtn) editBtn.innerHTML = `<i class="fas fa-plus-circle"></i> Add Parent Mobile (Optional)`;
         }
     }
 
     const studyBtn = document.getElementById("openStudyRoomBtn");
     if (studyBtn) {
-        if (!validParent) {
-            studyBtn.classList.add("btn-class-locked");
-            studyBtn.href = "#parentGateBanner";
-            studyBtn.innerHTML = `<i class="fas fa-lock"></i> Add Parent No. to Unlock Study Room`;
-            studyBtn.title = "Add parent mobile number first to enter classes";
-        } else {
-            studyBtn.classList.remove("btn-class-locked");
-            studyBtn.href = studyUrl;
-            const cls = currentStudent?.student_class || "VI";
-            studyBtn.innerHTML = `<i class="fas fa-play-circle"></i> Open Class ${escapeHtml(cls)} Study Room`;
-            studyBtn.removeAttribute("title");
-        }
+        studyBtn.classList.remove("btn-class-locked");
+        studyBtn.href = studyUrl;
+        const cls = currentStudent?.student_class || "VI";
+        studyBtn.innerHTML = `<i class="fas fa-play-circle"></i> Open Class ${escapeHtml(cls)} Study Room`;
+        studyBtn.removeAttribute("title");
     }
 
     document.querySelectorAll(".course-enter-btn, .pending-enter-btn").forEach((btn) => {
         const targetUrl = btn.getAttribute("data-study-url") || studyUrl;
-        if (!validParent) {
-            btn.classList.add("btn-class-locked");
-            btn.href = "#parentGateBanner";
-            btn.innerHTML = `<i class="fas fa-lock"></i> Locked`;
+        btn.classList.remove("btn-class-locked");
+        btn.href = targetUrl;
+        if (btn.classList.contains("pending-enter-btn")) {
+            btn.innerHTML = `<i class="fas fa-play"></i> Open Class`;
         } else {
-            btn.classList.remove("btn-class-locked");
-            btn.href = targetUrl;
-            if (btn.classList.contains("pending-enter-btn")) {
-                btn.innerHTML = `<i class="fas fa-play"></i> Open Class`;
-            } else {
-                btn.innerHTML = `Enter <i class="fas fa-arrow-right"></i>`;
-            }
+            btn.innerHTML = `Enter <i class="fas fa-arrow-right"></i>`;
         }
     });
 
-    if (!validParent && shouldPrompt) {
+    if (shouldPrompt) {
         focusParentContactForm(true);
     }
 }
@@ -200,7 +237,8 @@ async function handleParentContactSubmit(e) {
 
     const parentName = nameInput ? nameInput.value.trim() : "";
     const rawMobile = mobileInput ? mobileInput.value.trim() : "";
-    const cleanParentMobile = normalizeIndianMobile(rawMobile);
+    const isClearing = rawMobile === "";
+    const cleanParentMobile = isClearing ? "" : normalizeIndianMobile(rawMobile);
     const cleanStudentMobile = normalizeIndianMobile(currentStudent.mobile);
 
     const showFeedback = (msg, isError) => {
@@ -210,14 +248,14 @@ async function handleParentContactSubmit(e) {
         feedback.textContent = msg;
     };
 
-    if (!cleanParentMobile) {
-        showFeedback("Please enter a valid 10-digit Indian mobile number (starting with 6-9).", true);
+    if (!isClearing && !cleanParentMobile) {
+        showFeedback("Please enter a valid 10-digit Indian mobile number (starting with 6-9), or leave blank to clear.", true);
         if (mobileInput) mobileInput.focus();
         return;
     }
 
-    if (cleanStudentMobile && cleanParentMobile === cleanStudentMobile) {
-        showFeedback("Parent mobile number must be different from your own student mobile number.", true);
+    if (!isClearing && cleanStudentMobile && cleanParentMobile === cleanStudentMobile) {
+        showFeedback("Parent mobile number must be different from your own student mobile number (or leave blank to keep optional).", true);
         if (mobileInput) mobileInput.focus();
         return;
     }
@@ -236,20 +274,26 @@ async function handleParentContactSubmit(e) {
             body: JSON.stringify({
                 enrollmentId: currentStudent.enrollment_id,
                 mobile: currentStudent.mobile,
-                parentMobile: cleanParentMobile,
-                parentName: parentName || "Parent / Guardian"
+                parentMobile: isClearing ? "" : cleanParentMobile,
+                parentName: isClearing ? "" : (parentName || "Parent / Guardian"),
+                clear: isClearing
             })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            throw new Error(data.error || "Could not save parent mobile number.");
+            throw new Error(data.error || "Could not update parent mobile number.");
         }
 
-        currentStudent.parent_mobile = data.parent_mobile || cleanParentMobile;
-        currentStudent.parent_name = data.parent_name || parentName || "Parent / Guardian";
+        if (isClearing) {
+            currentStudent.parent_mobile = null;
+            currentStudent.parent_name = null;
+        } else {
+            currentStudent.parent_mobile = data.parent_mobile || cleanParentMobile;
+            currentStudent.parent_name = data.parent_name || parentName || "Parent / Guardian";
+        }
         syncStudentLocalStorage();
 
-        if (window.location.search.includes("require_parent=")) {
+        if (window.location.search.includes("require_parent=") || window.location.search.includes("add_parent=")) {
             const cleanUrl = window.location.pathname;
             window.history.replaceState({}, "", cleanUrl);
         }
@@ -259,7 +303,12 @@ async function handleParentContactSubmit(e) {
             banner.dataset.editing = "1";
         }
         applyParentGateUI(false);
-        showFeedback("Parent contact saved! Study Room is now unlocked & automated alerts are active.", false);
+        showFeedback(
+            isClearing
+                ? "Optional parent contact cleared. Your Study Room remains unlocked."
+                : "Parent contact saved! Automated alerts will also notify your guardian.",
+            false
+        );
 
         setTimeout(() => {
             if (banner) {
@@ -269,7 +318,7 @@ async function handleParentContactSubmit(e) {
             if (feedback) feedback.style.display = "none";
         }, 1200);
     } catch (err) {
-        showFeedback(err.message || "Failed to save parent contact.", true);
+        showFeedback(err.message || "Failed to update parent contact.", true);
     } finally {
         if (submitBtn) {
             submitBtn.disabled = false;
@@ -308,27 +357,18 @@ function initParentGateControls() {
         });
     }
 
-    const studyBtn = document.getElementById("openStudyRoomBtn");
-    if (studyBtn) {
-        studyBtn.addEventListener("click", (e) => {
-            if (!hasValidParentNumber(currentStudent)) {
-                e.preventDefault();
-                focusParentContactForm(true);
+    const dismissBtn = document.getElementById("dismissParentGateBtn");
+    if (dismissBtn) {
+        dismissBtn.addEventListener("click", () => {
+            const banner = document.getElementById("parentGateBanner");
+            const feedback = document.getElementById("parentGateFeedback");
+            if (banner) {
+                delete banner.dataset.editing;
+                banner.style.display = "none";
             }
+            if (feedback) feedback.style.display = "none";
         });
     }
-
-    const lockClickHandler = (e) => {
-        const trigger = e.target.closest(".course-enter-btn, .pending-enter-btn");
-        if (trigger && !hasValidParentNumber(currentStudent)) {
-            e.preventDefault();
-            focusParentContactForm(true);
-        }
-    };
-    const courseListEl = document.getElementById("courseModulesList");
-    if (courseListEl) courseListEl.addEventListener("click", lockClickHandler);
-    const pendingListEl = document.getElementById("pendingClassesList");
-    if (pendingListEl) pendingListEl.addEventListener("click", lockClickHandler);
 }
 
 if (document.readyState === "loading") {
@@ -458,6 +498,7 @@ async function loadDashboardData() {
 
     currentStudent = data.student;
     currentPayments = data.payments || [];
+    startSessionHeartbeat();
 
     // Ensure persistent photo & parent contact restoration across refreshes and offline sessions
     const enrollmentKey = String(currentStudent.enrollment_id || "").trim().toUpperCase();
@@ -567,8 +608,8 @@ async function loadDashboardData() {
 
 async function loadProgressData() {
     try {
-        applyParentGateUI(shouldPromptParentOnLoad);
-        shouldPromptParentOnLoad = false;
+        applyParentGateUI(shouldOpenOptionalParentOnLoad);
+        shouldOpenOptionalParentOnLoad = false;
 
         const res = await fetch(`${API_BASE}/api/progress`, { credentials: "include" });
         if (res.ok) {
@@ -756,6 +797,7 @@ function setupEventListeners() {
     const logoutBtn = document.getElementById("logoutBtn");
     if (logoutBtn) {
         logoutBtn.addEventListener("click", async () => {
+            stopSessionHeartbeat();
             try {
                 await fetch(`${API_BASE}/api/student/logout`, { method: "POST", credentials: "include" });
             } catch (e) { }

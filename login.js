@@ -76,6 +76,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         noticeBox.style.borderLeftColor = "#dc2626";
         noticeBox.style.color = "#991b1b";
         noticeText.innerHTML = "<strong>🚫 Account Suspended:</strong> Your student access is currently suspended or deactivated. Please contact support at +91 89175 31123.";
+    } else if (statusParam === "session_ended" && noticeBox && noticeText) {
+        noticeBox.classList.add("show");
+        noticeBox.style.background = "#fffbeb";
+        noticeBox.style.borderLeftColor = "#d97706";
+        noticeBox.style.color = "#92400e";
+        noticeText.innerHTML = "<strong>🔒 Session Ended:</strong> Your previous active session expired or was signed out. Please log in again with your Enrollment ID and registered mobile number.";
     } else if (errorParam === "payment_required" && noticeBox && noticeText) {
         noticeBox.classList.add("show");
         noticeText.textContent = "Payment verification is required before your study portal can be unlocked. If you already submitted a payment claim, please allow our admin a short time to verify it.";
@@ -141,6 +147,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                 setTimeout(() => {
                     window.location.href = safeTarget;
                 }, 250);
+                return;
+            }
+
+            if (response.status === 409 && data.code === "SESSION_ALREADY_ACTIVE") {
+                showError(data.error || "This Student Enrollment ID is already logged in on another browser or device. Log out there first or contact Admin.");
+                loginSubmitBtn.innerHTML = origText;
+                loginSubmitBtn.disabled = false;
                 return;
             }
 

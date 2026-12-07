@@ -94,29 +94,29 @@ async function sendViaWhatsAppCloud(phone10, text, student, lesson) {
   const templateName = process.env.WHATSAPP_TEMPLATE_NAME || "";
   const payload = templateName
     ? {
-        messaging_product: "whatsapp",
-        to: `91${phone10}`,
-        type: "template",
-        template: {
-          name: templateName,
-          language: { code: process.env.WHATSAPP_TEMPLATE_LANG || "en" },
-          components: [
-            {
-              type: "body",
-              parameters: [
-                { type: "text", text: String(student.full_name || "Student").slice(0, 60) },
-                { type: "text", text: `Class ${student.student_class || ""} - ${lesson.title || "Class"}`.slice(0, 80) }
-              ]
-            }
-          ]
-        }
+      messaging_product: "whatsapp",
+      to: `91${phone10}`,
+      type: "template",
+      template: {
+        name: templateName,
+        language: { code: process.env.WHATSAPP_TEMPLATE_LANG || "en" },
+        components: [
+          {
+            type: "body",
+            parameters: [
+              { type: "text", text: String(student.full_name || "Student").slice(0, 60) },
+              { type: "text", text: `Class ${student.student_class || ""} - ${lesson.title || "Class"}`.slice(0, 80) }
+            ]
+          }
+        ]
       }
+    }
     : {
-        messaging_product: "whatsapp",
-        to: `91${phone10}`,
-        type: "text",
-        text: { preview_url: false, body: text }
-      };
+      messaging_product: "whatsapp",
+      to: `91${phone10}`,
+      type: "text",
+      text: { preview_url: false, body: text }
+    };
 
   try {
     const res = await fetch(`https://graph.facebook.com/v19.0/${encodeURIComponent(phoneId)}/messages`, {
@@ -174,7 +174,7 @@ async function sendEmailBackupAlert({ student, lesson, alertType, parentMobile }
     title: `${student.full_name} has a pending class`,
     rowsHtml: `
       <p style="color:#334155; font-size:14px; line-height:1.6;">
-        Dear <strong>${escHtml(student.full_name)}</strong> &amp; Guardian (${escHtml(student.parent_name || "Parent")}),<br>
+        Dear <strong>${escHtml(student.full_name)}</strong>${parentMobile ? ` &amp; Guardian (${escHtml(student.parent_name || "Parent")})` : ""},<br>
         The following Class <strong>${escHtml(student.student_class)}</strong> lesson has not been completed within 24 hours of publishing:
       </p>
       <div style="background:#fff7ed; border:1px solid #fed7aa; border-radius:10px; padding:14px; margin:14px 0; font-size:14px;">
@@ -182,7 +182,7 @@ async function sendEmailBackupAlert({ student, lesson, alertType, parentMobile }
         <div><strong>Lesson:</strong> ${escHtml(lesson.title)}</div>
         <div><strong>Status:</strong> <span style="color:#c2410c; font-weight:700;">${statusLabel}</span></div>
         <div><strong>Student Phone:</strong> ${escHtml(student.mobile)}</div>
-        <div><strong>Parent Phone:</strong> ${escHtml(parentMobile)}</div>
+        ${parentMobile ? `<div><strong>Parent Phone:</strong> ${escHtml(parentMobile)}</div>` : ""}
       </div>
       <div style="text-align:center; margin-top:16px;">
         <a href="https://oavmantra.vercel.app/login" style="display:inline-block; background:#2563eb; color:#fff; padding:11px 22px; border-radius:8px; text-decoration:none; font-weight:700;">
@@ -341,11 +341,11 @@ async function runIncompleteClassCheck({ dryRun = false, minAgeHours = 24 } = {}
         lesson_title: lesson.title,
         subject: lesson.subject,
         alert_type: alertType,
-        can_send: Boolean(parentMob)
+        can_send: Boolean(parentMob || studentMob)
       };
       pendingItems.push(item);
 
-      if (!dryRun && parentMob) {
+      if (!dryRun && (parentMob || studentMob)) {
         const dispatch = await dispatchStudentAndParentAlert({ student, lesson, alertType });
         const logPayload = {
           enrollment_id: student.enrollment_id,

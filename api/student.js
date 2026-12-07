@@ -1,14 +1,16 @@
 "use strict";
 
-const { sbSelect, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
+const { sbSelect, sbQuery, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
 const { sendAdminNotificationEmail } = require("./_mailer");
 const {
   applySecurityHeaders,
   enforceRateLimit,
+  safeCompare,
   getSessionSecret,
   makeStudentCookie,
   clearStudentCookie,
   readStudentSessionToken,
+  generateSessionNonce,
   parseJsonBody,
   clean,
   normalizeIndianMobile,
@@ -17,6 +19,14 @@ const {
   validateImagePayload,
   uploadToConfiguredDrive
 } = require("./_security");
+
+const SINGLE_SESSION_IDLE_MS = 30 * 60 * 1000; // 30 minutes sliding lock
+const fallbackSessionLocks = new Map();
+
+function isMissingSessionColumnErr(errOrMsg) {
+  const msg = String(errOrMsg && (errOrMsg.message || errOrMsg.details || errOrMsg) || "");
+  return /active_session_nonce|active_session_expires_at/i.test(msg);
+}
 
 function extractRoute(req) {
   const urlObj = new URL(req.url, "http://localhost");
@@ -56,6 +66,31 @@ async function resolveSessionStudent(req) {
   );
   if (!rows.length) return null;
   const student = rows[0];
+
+  const hasDbLockCols = Object.prototype.hasOwnProperty.call(student, "active_session_nonce");
+  if (hasDbLockCols) {
+    const dbNonce = String(student.active_session_nonce || "").trim();
+    const dbExpMs = student.active_session_expires_at ? Date.parse(student.active_session_expires_at) : 0;
+    if (!dbNonce || !safeCompare(token.nonce, dbNonce) || !Number.isFinite(dbExpMs) || dbExpMs <= Date.now()) {
+      return null;
+    }
+    if (dbExpMs - Date.now() < 25 * 60 * 1000 && /^[a-f0-9]{16,64}$/i.test(dbNonce)) {
+      const nextExpIso = new Date(Date.now() + SINGLE_SESSION_IDLE_MS).toISOString();
+      sbQuery(
+        `students?enrollment_id=eq.${encodeURIComponent(student.enrollment_id)}&active_session_nonce=eq.${encodeURIComponent(dbNonce)}`,
+        { method: "PATCH", body: JSON.stringify({ active_session_expires_at: nextExpIso }) }
+      ).catch(() => { });
+    }
+  } else {
+    const mem = fallbackSessionLocks.get(String(student.enrollment_id).toUpperCase());
+    if (mem) {
+      if (!safeCompare(token.nonce, mem.nonce) || mem.expiresAt <= Date.now()) {
+        return null;
+      }
+      mem.expiresAt = Date.now() + SINGLE_SESSION_IDLE_MS;
+    }
+  }
+
   const allIds = await sbSelect("students?order=id.asc&limit=10000&select=id,enrollment_id").catch(() => [student]);
   const withRoll = assignRollNumbers(allIds.length ? allIds : [student]).find(
     r => String(r.enrollment_id).toUpperCase() === String(student.enrollment_id).toUpperCase()
@@ -74,7 +109,8 @@ async function handleParentContact(req, res, body) {
     return res.status(403).json({ error: "Account verification is required before updating parent contact." });
   }
 
-  const parentMobile = normalizeIndianMobile(body.parentMobile || body.parent_mobile);
+  const rawParent = String(body.parentMobile ?? body.parent_mobile ?? "").trim();
+  const clearRequested = body.clear === true || rawParent === "";
   const parentName = clean(body.parentName || body.parent_name, 100);
   const suppliedStudentMobile = normalizeIndianMobile(body.studentMobile || body.student_mobile || body.mobile);
   const registeredMob = normalizeIndianMobile(sessionStudent.mobile);
@@ -82,15 +118,21 @@ async function handleParentContact(req, res, body) {
   if (suppliedStudentMobile && registeredMob && suppliedStudentMobile !== registeredMob) {
     return res.status(403).json({ error: "Registered student mobile number verification failed." });
   }
-  if (!parentMobile) {
-    return res.status(400).json({ error: "Please enter a valid 10-digit Indian mobile number starting with 6-9 for Parent/Guardian." });
-  }
-  if (registeredMob && parentMobile === registeredMob) {
-    return res.status(400).json({ error: "Parent/Guardian number must be different from your student mobile number." });
+
+  let parentMobile = null;
+  if (!clearRequested) {
+    parentMobile = normalizeIndianMobile(rawParent);
+    if (!parentMobile) {
+      return res.status(400).json({ error: "Please enter a valid 10-digit Indian mobile number starting with 6-9 for Parent/Guardian, or leave empty to clear." });
+    }
+    if (registeredMob && parentMobile === registeredMob) {
+      return res.status(400).json({ error: "Parent/Guardian number must be different from your student mobile number." });
+    }
   }
 
-  const patch = { parent_mobile: parentMobile };
-  if (parentName) patch.parent_name = parentName;
+  const patch = clearRequested
+    ? { parent_mobile: null, parent_name: null }
+    : { parent_mobile: parentMobile, ...(parentName ? { parent_name: parentName } : {}) };
 
   const wr = await sbWriteSchemaSafe(
     `students?enrollment_id=eq.${encodeURIComponent(sessionStudent.enrollment_id)}`,
@@ -107,9 +149,12 @@ async function handleParentContact(req, res, body) {
 
   return res.status(200).json({
     success: true,
+    cleared: clearRequested,
     parent_mobile: parentMobile,
-    parent_name: parentName || null,
-    message: "Parent/Guardian mobile saved successfully."
+    parent_name: clearRequested ? null : (parentName || null),
+    message: clearRequested
+      ? "Optional parent/guardian contact removed."
+      : "Optional parent/guardian mobile saved successfully."
   });
 }
 
@@ -180,10 +225,78 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      const cookieStr = makeStudentCookie(req, student.enrollment_id);
+      // Single-active-session lock per Student Enrollment ID
+      const incomingToken = readStudentSessionToken(req);
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const hasDbLockCols = Object.prototype.hasOwnProperty.call(student, "active_session_nonce");
+      const memLock = fallbackSessionLocks.get(String(student.enrollment_id).toUpperCase());
+      const curNonce = hasDbLockCols
+        ? String(student.active_session_nonce || "").trim()
+        : (memLock ? memLock.nonce : "");
+      const curExpMs = hasDbLockCols
+        ? (student.active_session_expires_at ? Date.parse(student.active_session_expires_at) : 0)
+        : (memLock ? memLock.expiresAt : 0);
+      const lockActive = Boolean(curNonce && Number.isFinite(curExpMs) && curExpMs > nowMs);
+      const sameHolder = Boolean(
+        incomingToken &&
+        incomingToken.enrollmentId === String(student.enrollment_id).toUpperCase() &&
+        curNonce &&
+        safeCompare(incomingToken.nonce, curNonce)
+      );
+
+      if (lockActive && !sameHolder) {
+        return res.status(409).json({
+          code: "SESSION_ALREADY_ACTIVE",
+          error: `Enrollment ID ${student.enrollment_id} is already logged in on another device or browser. Only one active login is permitted per Student ID at a time. Please log out from the active session first (or wait for inactivity timeout / contact Admin).`
+        });
+      }
+
+      const newNonce = generateSessionNonce();
+      const lockExpIso = new Date(nowMs + SINGLE_SESSION_IDLE_MS).toISOString();
+      const cookieStr = makeStudentCookie(req, student.enrollment_id, undefined, newNonce);
       if (!cookieStr) {
         return res.status(503).json({ error: "Could not issue secure session token." });
       }
+
+      if (hasDbLockCols) {
+        const encId = encodeURIComponent(student.enrollment_id);
+        const orClauses = [
+          "active_session_nonce.is.null",
+          "active_session_expires_at.is.null",
+          `active_session_expires_at.lte.${nowIso}`
+        ];
+        if (sameHolder && /^[a-f0-9]{16,64}$/i.test(curNonce)) {
+          orClauses.push(`active_session_nonce.eq.${curNonce}`);
+        }
+        const lockRes = await sbQuery(`students?enrollment_id=eq.${encId}&or=(${orClauses.join(",")})`, {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            active_session_nonce: newNonce,
+            active_session_expires_at: lockExpIso
+          })
+        });
+        if (!lockRes.ok) {
+          const errJson = await lockRes.json().catch(() => ({}));
+          if (isMissingSessionColumnErr(errJson)) {
+            fallbackSessionLocks.set(String(student.enrollment_id).toUpperCase(), { nonce: newNonce, expiresAt: nowMs + SINGLE_SESSION_IDLE_MS });
+          } else {
+            return res.status(500).json({ error: errJson.message || "Could not establish login session lock." });
+          }
+        } else {
+          const updated = await lockRes.json().catch(() => []);
+          if (!Array.isArray(updated) || updated.length === 0) {
+            return res.status(409).json({
+              code: "SESSION_ALREADY_ACTIVE",
+              error: `Enrollment ID ${student.enrollment_id} was just logged in on another device. Only one active session is allowed at a time.`
+            });
+          }
+        }
+      } else {
+        fallbackSessionLocks.set(String(student.enrollment_id).toUpperCase(), { nonce: newNonce, expiresAt: nowMs + SINGLE_SESSION_IDLE_MS });
+      }
+
       res.setHeader("Set-Cookie", cookieStr);
 
       const allIds = await sbSelect("students?order=id.asc&limit=10000&select=id,enrollment_id").catch(() => [student]);
@@ -197,7 +310,7 @@ module.exports = async function handler(req, res) {
         eventType: "student_login",
         student: safeStudent,
         clientIp: String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "Vercel")
-      }).catch(() => {});
+      }).catch(() => { });
 
       return res.status(200).json({
         success: true,
@@ -208,15 +321,61 @@ module.exports = async function handler(req, res) {
 
     // 2. POST /api/student/logout
     if (route === "logout" && method === "POST") {
+      const token = readStudentSessionToken(req);
       res.setHeader("Set-Cookie", clearStudentCookie(req));
+      if (token && token.enrollmentId && token.nonce) {
+        const keyUpper = String(token.enrollmentId).toUpperCase();
+        const mem = fallbackSessionLocks.get(keyUpper);
+        if (mem && safeCompare(token.nonce, mem.nonce)) {
+          fallbackSessionLocks.delete(keyUpper);
+        }
+        if (/^[a-f0-9]{16,64}$/i.test(token.nonce)) {
+          await sbQuery(
+            `students?enrollment_id=eq.${encodeURIComponent(token.enrollmentId)}&active_session_nonce=eq.${encodeURIComponent(token.nonce)}`,
+            {
+              method: "PATCH",
+              body: JSON.stringify({ active_session_nonce: null, active_session_expires_at: null })
+            }
+          ).catch(() => { });
+        }
+      }
       return res.status(200).json({ success: true });
+    }
+
+    // 2b. POST /api/student/heartbeat (keeps single-session lock alive while active)
+    if (route === "heartbeat" && method === "POST") {
+      const token = readStudentSessionToken(req);
+      const student = token ? await resolveSessionStudent(req) : null;
+      if (!student) {
+        res.setHeader("Set-Cookie", clearStudentCookie(req));
+        return res.status(401).json({ authenticated: false, error: "Session expired or ended on another device." });
+      }
+      const stLower = String(student.status || "").toLowerCase();
+      if (stLower !== "active" && stLower !== "verified") {
+        res.setHeader("Set-Cookie", clearStudentCookie(req));
+        return res.status(403).json({ authenticated: false, error: "Account is not active." });
+      }
+      const nextExpMs = Date.now() + SINGLE_SESSION_IDLE_MS;
+      const mem = fallbackSessionLocks.get(String(student.enrollment_id).toUpperCase());
+      if (mem) mem.expiresAt = nextExpMs;
+      if (/^[a-f0-9]{16,64}$/i.test(token.nonce)) {
+        await sbQuery(
+          `students?enrollment_id=eq.${encodeURIComponent(student.enrollment_id)}&active_session_nonce=eq.${encodeURIComponent(token.nonce)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ active_session_expires_at: new Date(nextExpMs).toISOString() })
+          }
+        ).catch(() => { });
+      }
+      return res.status(200).json({ success: true, active: true });
     }
 
     // 3. GET /api/student/me
     if (route === "me" && method === "GET") {
       const student = await resolveSessionStudent(req);
       if (!student) {
-        return res.status(401).json({ authenticated: false, error: "Not logged in." });
+        res.setHeader("Set-Cookie", clearStudentCookie(req));
+        return res.status(401).json({ authenticated: false, error: "Not logged in or session ended." });
       }
       const stLower = String(student.status || "").toLowerCase();
       if (stLower !== "active" && stLower !== "verified") {

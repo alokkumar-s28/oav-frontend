@@ -496,57 +496,35 @@ window.studyEngine = (function () {
         const authSlot = document.getElementById('authNavSlot');
         const userPill = document.getElementById('userPill');
 
-        if (currentStudent) {
-            if (!isAdminUnlocked) {
-                const sMob = String(currentStudent.mobile || "").replace(/\D/g, "").slice(-10);
-                const cleanEnrId = String(currentStudent.enrollment_id || "").trim().toUpperCase();
-                const normMob = (val) => {
-                    let d = String(val || "").replace(/\D/g, "");
-                    if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
-                    if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
-                    return /^[6-9]\d{9}$/.test(d) ? d : "";
-                };
-                let cleanParentMob = normMob(currentStudent.parent_mobile);
-                if (!cleanParentMob || cleanParentMob === sMob) {
-                    try {
-                        const savedParent = cleanEnrId ? JSON.parse(localStorage.getItem(`oav_parent_contact_${cleanEnrId}`) || "null") : null;
-                        const localCur = JSON.parse(localStorage.getItem("oav_current_student") || "null");
-                        const fromCur = localCur && String(localCur.enrollment_id || "").trim().toUpperCase() === cleanEnrId ? localCur.parent_mobile : "";
-                        const fallbackMob = normMob(savedParent && savedParent.parent_mobile) || normMob(fromCur);
-                        if (fallbackMob && fallbackMob !== sMob) {
-                            cleanParentMob = fallbackMob;
-                            currentStudent.parent_mobile = fallbackMob;
-                        }
-                    } catch (_) { }
-                }
-                const validParent = Boolean(cleanParentMob && cleanParentMob !== sMob);
-                if (!validParent) {
-                    if (!document.getElementById("studyParentGateLock")) {
-                        const safeGrade = String(currentStudent.student_class || currentGrade || "")
-                            .replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
-                        const lockOverlay = document.createElement("div");
-                        lockOverlay.id = "studyParentGateLock";
-                        lockOverlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.92);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;";
-                        lockOverlay.innerHTML = `
-                            <div style="width:100%;max-width:460px;background:#ffffff;border-radius:18px;padding:28px 22px;text-align:center;box-shadow:0 24px 50px rgba(0,0,0,0.35);font-family:inherit;box-sizing:border-box;">
-                                <div style="width:62px;height:62px;margin:0 auto 14px;border-radius:50%;background:#fef3c7;color:#d97706;display:flex;align-items:center;justify-content:center;font-size:1.75rem;">
-                                    <i class="fas fa-user-shield"></i>
-                                </div>
-                                <h2 style="margin:0 0 8px;color:#0f172a;font-size:1.3rem;">Parent Number Required</h2>
-                                <p style="margin:0 0 20px;color:#475569;font-size:0.95rem;line-height:1.55;">
-                                    To unlock Class ${safeGrade} classes and automated attendance alerts, please add your parent/guardian mobile number on your Student Dashboard.
-                                </p>
-                                <a href="dashboard.html?require_parent=1" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;padding:12px 18px;background:#1d4ed8;color:#ffffff;font-weight:700;border-radius:12px;text-decoration:none;font-size:0.98rem;box-sizing:border-box;">
-                                    <i class="fas fa-arrow-right"></i> Go to Dashboard &amp; Add Parent No.
-                                </a>
-                            </div>
-                        `;
-                        document.body.appendChild(lockOverlay);
+        let sessionHeartbeatTimer = null;
+        const startStudySessionHeartbeat = () => {
+            if (sessionHeartbeatTimer) return;
+            const ping = async () => {
+                if (document.visibilityState === "hidden") return;
+                try {
+                    const res = await fetch(`${API_BASE}/api/student/heartbeat`, {
+                        method: "POST",
+                        credentials: "include"
+                    });
+                    if (res.status === 401 || res.status === 403) {
+                        clearInterval(sessionHeartbeatTimer);
+                        sessionHeartbeatTimer = null;
+                        try {
+                            localStorage.removeItem("oav_current_student");
+                            localStorage.removeItem("oav_student_session");
+                        } catch (_) { }
+                        window.location.replace("login.html?status=session_ended");
                     }
-                    setTimeout(() => { window.location.replace("dashboard.html?require_parent=1"); }, 1200);
-                    return false;
-                }
-            }
+                } catch (_) { }
+            };
+            sessionHeartbeatTimer = setInterval(ping, 4 * 60 * 1000);
+            document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState === "visible") ping();
+            });
+        };
+
+        if (currentStudent) {
+            startStudySessionHeartbeat();
             // Enforce single-class access: paid student only accesses their registered class unless device is unlocked by administrator
             if (currentStudent.student_class && !isAdminUnlocked) {
                 const enrolledClass = String(currentStudent.student_class).toUpperCase().replace(/CLASS/i, '').trim();

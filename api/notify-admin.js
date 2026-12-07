@@ -4,10 +4,10 @@ const {
   applySecurityHeaders,
   enforceRateLimit,
   isAdminRequest,
-  readStudentSessionToken,
   parseJsonBody,
   clean
 } = require("./_security");
+const { resolveSessionStudent } = require("./student");
 const { sendAdminNotificationEmail, SMTP_USER } = require("./_mailer");
 
 module.exports = async function handler(req, res) {
@@ -20,10 +20,10 @@ module.exports = async function handler(req, res) {
 
   // Prevent anonymous open SMTP relay / email flooding:
   // Server-side enroll, payment, and login handlers trigger notifications automatically.
-  // Direct /api/notify-admin calls require an authenticated admin or student session.
+  // Direct /api/notify-admin calls require an authenticated admin or verified single-session student.
   const adminOk = isAdminRequest(req);
-  const studentToken = readStudentSessionToken(req);
-  if (!adminOk && !studentToken) {
+  const studentSession = adminOk ? null : await resolveSessionStudent(req);
+  if (!adminOk && !studentSession) {
     return res.status(401).json({
       error: "Direct admin alerts require an authenticated session. Portal notifications are sent automatically on submission."
     });

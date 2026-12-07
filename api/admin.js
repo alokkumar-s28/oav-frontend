@@ -160,8 +160,13 @@ module.exports = async function handler(req, res) {
 
       const formatted = students.map(s => {
         const p = payments.find(pay => pay.enrollment_id === s.enrollment_id);
+        const sessionExpiresMs = s.active_session_expires_at ? Date.parse(s.active_session_expires_at) : 0;
+        const sessionActive = Boolean(s.active_session_nonce && Number.isFinite(sessionExpiresMs) && sessionExpiresMs > Date.now());
+        const { active_session_nonce, ...safeStudent } = s;
         return {
-          ...s,
+          ...safeStudent,
+          session_active: sessionActive,
+          session_expires_at: s.active_session_expires_at || null,
           payment_status: p ? p.status : (s.status === "active" ? "verified" : "unpaid"),
           transaction_id: p ? p.transaction_id : null,
           amount: p ? p.amount : null,
@@ -279,17 +284,36 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: "Invalid status value." });
       }
       const query = /^\d+$/.test(target) ? `id=eq.${target}` : `enrollment_id=eq.${encodeURIComponent(target)}`;
-      let patchRes = await sbQuery(`students?${query}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: newStatus })
-      });
-      if (!patchRes.ok && newStatus === "rejected") {
-        patchRes = await sbQuery(`students?${query}`, { method: "PATCH", body: JSON.stringify({ status: "suspended" }) });
+      const statusPatch = { status: newStatus };
+      if (newStatus !== "active" && newStatus !== "verified") {
+        statusPatch.active_session_nonce = null;
+        statusPatch.active_session_expires_at = null;
       }
-      if (!patchRes.ok) {
-        return res.status(400).json({ error: "Failed to update student status." });
+      let wr = await sbWriteSchemaSafe(`students?${query}`, "PATCH", statusPatch);
+      if (!wr.ok && newStatus === "rejected") {
+        wr = await sbWriteSchemaSafe(`students?${query}`, "PATCH", { ...statusPatch, status: "suspended" });
+      }
+      if (!wr.ok) {
+        return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to update student status." });
       }
       return res.status(200).json({ success: true });
+    }
+
+    const matchResetSession = route.match(/^students\/([^/]+)\/reset-session$/);
+    if (matchResetSession && method === "POST") {
+      const target = decodeURIComponent(matchResetSession[1]).trim();
+      if (!isSafePathId(target)) {
+        return res.status(400).json({ error: "Invalid student identifier." });
+      }
+      const query = /^\d+$/.test(target) ? `id=eq.${target}` : `enrollment_id=eq.${encodeURIComponent(target)}`;
+      const wr = await sbWriteSchemaSafe(`students?${query}`, "PATCH", {
+        active_session_nonce: null,
+        active_session_expires_at: null
+      });
+      if (!wr.ok) {
+        return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to clear active session." });
+      }
+      return res.status(200).json({ success: true, message: "Student login session lock has been reset." });
     }
 
     const matchDelStudent = route.match(/^students\/([^/]+)$/);

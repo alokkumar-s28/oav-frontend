@@ -162,32 +162,28 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: "Please select a valid district or city." });
       }
 
-      const [byMob, byMail] = await Promise.all([
-        sbSelect(`students?mobile=eq.${encodeURIComponent(mobile)}&limit=5&select=enrollment_id,status,full_name,student_class,city`),
-        sbSelect(`students?email=eq.${encodeURIComponent(email)}&limit=5&select=enrollment_id,status,full_name,student_class,city`)
-      ]);
+      // Multiple students (e.g., siblings) may register & log in with the same mobile or email.
+      // Only reuse an unsubmitted pending_payment row if exact same name, class, and mobile submitted twice.
+      const existingSameMobClass = await sbSelect(
+        `students?mobile=eq.${encodeURIComponent(mobile)}&student_class=eq.${encodeURIComponent(student_class)}&status=eq.pending_payment&limit=10&select=enrollment_id,status,full_name,student_class,city`
+      ).catch(() => []);
 
-      const matches = [...byMob, ...byMail];
-      const activeMatch = matches.find(s => s.status === "active" || s.status === "verified");
-      if (activeMatch) {
-        return res.status(409).json({
-          error: "An active student account is already registered with this mobile number or email. Please log in directly."
-        });
-      }
-
-      const pendingMatch = matches.find(s => s.status === "pending_payment" || s.status === "payment_review");
+      const cleanFullLower = full_name.toLowerCase();
+      const pendingMatch = existingSameMobClass.find(
+        s => String(s.full_name || "").trim().toLowerCase() === cleanFullLower
+      );
       if (pendingMatch) {
         await sbWriteSchemaSafe(
           `students?enrollment_id=eq.${encodeURIComponent(pendingMatch.enrollment_id)}`,
           "PATCH",
-          { full_name, student_class, school_type, city, school: school || "General School" }
+          { full_name, email, student_class, school_type, city, school: school || "General School" }
         ).catch(() => null);
 
         sendAdminNotificationEmail({
           eventType: "student_enrollment",
           student: { enrollmentId: pendingMatch.enrollment_id, name: full_name, mobile, email, class: student_class, city, school },
           clientIp: getClientIp(req)
-        }).catch(() => {});
+        }).catch(() => { });
 
         return res.status(200).json({
           success: true,
@@ -219,7 +215,7 @@ module.exports = async function handler(req, res) {
         eventType: "student_enrollment",
         student: { enrollmentId: enrollment_id, name: full_name, mobile, email, class: student_class, city, school },
         clientIp: getClientIp(req)
-      }).catch(() => {});
+      }).catch(() => { });
 
       return res.status(201).json({ success: true, enrollmentId: enrollment_id });
     }
@@ -343,7 +339,7 @@ module.exports = async function handler(req, res) {
           paymentMethod
         },
         clientIp: getClientIp(req)
-      }).catch(() => {});
+      }).catch(() => { });
 
       return res.status(200).json({
         success: true,

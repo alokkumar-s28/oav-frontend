@@ -281,31 +281,6 @@
             return { allowed: false, reason: student.status, student };
         }
 
-        const cleanSMob = String(student.mobile || "").replace(/\D/g, "").slice(-10);
-        const cleanEnrId = String(student.enrollment_id || "").trim().toUpperCase();
-        const normMob = (val) => {
-            let d = String(val || "").replace(/\D/g, "");
-            if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
-            if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
-            return /^[6-9]\d{9}$/.test(d) ? d : "";
-        };
-        let pDigits = normMob(student.parent_mobile);
-        if (!pDigits || pDigits === cleanSMob) {
-            try {
-                const savedParent = cleanEnrId ? JSON.parse(localStorage.getItem(`oav_parent_contact_${cleanEnrId}`) || "null") : null;
-                const localCur = JSON.parse(localStorage.getItem("oav_current_student") || "null");
-                const fromCur = localCur && String(localCur.enrollment_id || "").trim().toUpperCase() === cleanEnrId ? localCur.parent_mobile : "";
-                const fallbackMob = normMob(savedParent && savedParent.parent_mobile) || normMob(fromCur);
-                if (fallbackMob && fallbackMob !== cleanSMob) {
-                    pDigits = fallbackMob;
-                    student.parent_mobile = fallbackMob;
-                }
-            } catch (_) { }
-        }
-        if (!pDigits || pDigits === cleanSMob) {
-            return { allowed: false, reason: "missing_parent_mobile", student };
-        }
-
         if (student.student_class) {
             const enrolledClass = String(student.student_class).toUpperCase().replace(/CLASS/i, '').trim();
             const classNormalMap = { "6": "VI", "7": "VII", "8": "VIII", "9": "IX", "10": "X", "VI": "VI", "VII": "VII", "VIII": "VIII", "IX": "IX", "X": "X" };
@@ -329,26 +304,6 @@
 
         const access = await verifyStudentAccess();
         if (!access.allowed) {
-            if (access.reason === "missing_parent_mobile") {
-                const viewport = document.getElementById("watchViewport") || document.body;
-                if (viewport && viewport.classList) viewport.classList.add("is-gate-active");
-                viewport.innerHTML = `
-                    <div style="width:100%;max-width:460px;margin:8px auto;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:24px 18px;text-align:center;color:#f8fafc;box-sizing:border-box;">
-                        <div style="width:56px;height:56px;margin:0 auto 12px;border-radius:50%;background:rgba(245,158,11,0.18);color:#fbbf24;display:flex;align-items:center;justify-content:center;font-size:1.5rem;">
-                            <i class="fas fa-user-shield"></i>
-                        </div>
-                        <h3 style="margin:0 0 8px;font-size:1.2rem;">Parent Mobile Number Required</h3>
-                        <p style="margin:0 0 18px;color:#cbd5e1;font-size:0.93rem;line-height:1.5;">
-                            Please add a valid parent/guardian mobile number in your Student Dashboard before watching classes.
-                        </p>
-                        <a href="dashboard.html?require_parent=1" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;padding:12px 16px;background:#2563eb;color:#ffffff;font-weight:700;border-radius:10px;text-decoration:none;box-sizing:border-box;">
-                            <i class="fas fa-arrow-right"></i> Add Parent No. in Dashboard
-                        </a>
-                    </div>
-                `;
-                setTimeout(() => { window.location.replace("dashboard.html?require_parent=1"); }, 1200);
-                return;
-            }
             if (access.reason === "wrong_class") {
                 alert(`Access Restricted: Your registered enrollment is for Class ${access.studentClass}. Redirecting to your Class ${access.studentClass} watch room.`);
                 window.location.replace(`watch.html?class=${access.studentClass}`);
@@ -389,6 +344,30 @@
                 statusBadge.innerHTML = `<i class="fas fa-shield-alt"></i> Admin Inspector`;
                 statusBadge.style.background = "#f59e0b";
             }
+        } else if (access.student) {
+            let watchHeartbeatTimer = null;
+            const ping = async () => {
+                if (document.visibilityState === "hidden") return;
+                try {
+                    const res = await fetch(`${API_BASE}/api/student/heartbeat`, {
+                        method: "POST",
+                        credentials: "include"
+                    });
+                    if (res.status === 401 || res.status === 403) {
+                        clearInterval(watchHeartbeatTimer);
+                        watchHeartbeatTimer = null;
+                        try {
+                            localStorage.removeItem("oav_current_student");
+                            localStorage.removeItem("oav_student_session");
+                        } catch (_) { }
+                        window.location.replace("login.html?status=session_ended");
+                    }
+                } catch (_) { }
+            };
+            watchHeartbeatTimer = setInterval(ping, 4 * 60 * 1000);
+            document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState === "visible") ping();
+            });
         }
 
         setupTabs();
