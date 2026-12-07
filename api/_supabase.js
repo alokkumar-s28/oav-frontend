@@ -1,13 +1,22 @@
 "use strict";
 
-const SUPABASE_URL = String(process.env.SUPABASE_URL || "https://bnlymzocydhmpuzmiwlz.supabase.co").replace(/\/+$/, "");
+const SUPABASE_URL = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "https://bnlymzocydhmpuzmiwlz.supabase.co").replace(/\/+$/, "");
+
+function getSupabaseServiceKey() {
+  return String(
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_KEY ||
+    ""
+  ).trim();
+}
 
 function getSupabaseKey() {
-  return String(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "").trim();
+  return getSupabaseServiceKey() || String(process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
 }
 
 function hasServiceRoleKey() {
-  return Boolean(String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim());
+  return Boolean(getSupabaseServiceKey());
 }
 
 // Legacy cohort roll numbers kept strictly server-side (never exposed in client JS)
@@ -69,12 +78,13 @@ async function sbQuery(endpoint, options = {}) {
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12_000);
+  const authHeaders = key.startsWith("sb_") ? {} : { Authorization: `Bearer ${key}` };
   const fetchOptions = {
     ...options,
     signal: options.signal || controller.signal,
     headers: {
       apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...authHeaders,
       "Content-Type": "application/json",
       ...(options.headers || {})
     }

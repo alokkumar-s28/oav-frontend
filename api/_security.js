@@ -98,7 +98,13 @@ function getSessionSecret(kind = "student") {
   const explicit = String(process.env.STUDENT_SESSION_SECRET || process.env.SESSION_SECRET || "").trim();
   if (explicit) return explicit;
   // Derive an isolated domain-separated signing key from server-side secrets only
-  const material = String(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ADMIN_TOKEN || "").trim();
+  const material = String(
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_KEY ||
+    process.env.ADMIN_TOKEN ||
+    ""
+  ).trim();
   if (!material) return "";
   return crypto.createHmac("sha256", "oav_student_session_kdf_v1").update(material).digest("hex");
 }
@@ -269,6 +275,7 @@ function isValidEmail(raw) {
   const [local, domain] = parts;
   if (!local || local.length > 64 || !domain || domain.length > 100) return false;
   if (local.startsWith(".") || local.endsWith(".")) return false;
+  if (/\.(con|cmo|ocm|cim)$/i.test(domain)) return false;
   return /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(local) &&
     /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(domain);
 }
