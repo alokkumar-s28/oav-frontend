@@ -214,8 +214,8 @@ header {
 
     .nav-links {
         display: none !important;
-        position: fixed !important;
-        top: 68px !important;
+        position: absolute !important;
+        top: 100% !important;
         left: 0 !important;
         right: 0 !important;
         background: linear-gradient(180deg, #0b132b 0%, #1c2541 100%) !important;
@@ -226,7 +226,8 @@ header {
         z-index: 1050 !important;
         border-bottom: 2px solid rgba(255, 255, 255, 0.12) !important;
         box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5) !important;
-        max-height: calc(100vh - 60px) !important;
+        max-height: calc(100vh - 64px) !important;
+        max-height: calc(100dvh - 64px) !important;
         overflow-y: auto !important;
     }
 
@@ -902,6 +903,8 @@ header {
 .watch-btn.watch-btn-enroll {
     background: linear-gradient(135deg, #10b981, #059669) !important;
 }
+
+.watch-btn:hover {
     filter: brightness(1.1) !important;
     transform: translateY(-1px) !important;
     box-shadow: 0 4px 12px rgba(37,99,235,0.3) !important;
@@ -2824,6 +2827,50 @@ section.is-tab-hidden {
     }
     .top-up-next-title {
         max-width: 120px;
+    }
+}
+
+@media (max-width: 640px) {
+    .study-content-switcher-bar {
+        top: 62px !important;
+    }
+    .top-video-actions-right {
+        flex-wrap: wrap !important;
+        width: 100% !important;
+        justify-content: space-between !important;
+    }
+    .notes-reader-modal {
+        padding: 10px !important;
+    }
+    .notes-reader-card {
+        max-height: 92dvh !important;
+    }
+    .notes-reader-header,
+    .notes-reader-body,
+    .notes-reader-footer {
+        padding: 14px 16px !important;
+    }
+    .notes-reader-footer {
+        flex-wrap: wrap !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .class-title {
+        font-size: 1.05rem !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+    .class-subtitle {
+        font-size: 0.68rem !important;
+    }
+    #authNavSlot a {
+        padding: 5px 10px !important;
+        font-size: 0.74rem !important;
+        max-width: 150px !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
     }
 }
 

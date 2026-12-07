@@ -51,7 +51,7 @@
         href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="OAV3.CSS?v=8.1">
+    <link rel="stylesheet" href="OAV3.CSS?v=8.3">
     <style>
         body {
             background: #f1f5f9;
@@ -110,6 +110,10 @@
         }
 
         @media (max-width: 520px) {
+            .dashboard-nav {
+                flex-wrap: wrap;
+            }
+
             .dash-logo-img {
                 height: 38px;
             }
@@ -126,12 +130,15 @@
 
             .dash-nav-links {
                 gap: 6px;
+                flex-wrap: wrap;
+                justify-content: flex-end;
             }
 
             .dash-nav-links a,
             .dash-nav-links button {
                 padding: 6px 10px !important;
                 font-size: 0.78rem !important;
+                white-space: nowrap;
             }
         }
 
@@ -328,9 +335,16 @@
 
         .parent-form-row {
             display: grid;
-            grid-template-columns: 1fr 1fr auto;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
             gap: 12px;
             align-items: end;
+        }
+
+        .parent-form-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: nowrap;
         }
 
         .parent-input-group label {
@@ -972,6 +986,19 @@
                 grid-template-columns: 1fr;
             }
 
+            .parent-form-row {
+                grid-template-columns: 1fr;
+            }
+
+            .parent-form-actions {
+                width: 100%;
+                flex-wrap: wrap;
+            }
+
+            .parent-form-actions button {
+                flex: 1 1 140px;
+            }
+
             .profile-banner {
                 flex-direction: column;
                 align-items: stretch;
@@ -1063,9 +1090,11 @@
 
         @media (max-width: 520px) {
             .modal-card {
-                padding: 16px 10px !important;
-                margin: 10px !important;
+                padding: 16px 12px !important;
+                margin: auto !important;
                 max-width: 100% !important;
+                max-height: 92dvh !important;
+                overflow-y: auto !important;
                 border-radius: 18px !important;
             }
 
@@ -1155,6 +1184,11 @@
         }
 
         @media (max-width: 380px) {
+            .stats-mini-grid {
+                grid-template-columns: 1fr;
+                gap: 8px;
+            }
+
             .id-card-view {
                 padding: 14px 10px 12px;
             }
@@ -1269,13 +1303,15 @@
                     <input type="tel" id="parentMobileInput" class="parent-input" inputmode="numeric" maxlength="10"
                         placeholder="10-digit number (leave blank to clear)">
                 </div>
-                <button type="submit" id="parentGateSubmitBtn" class="parent-save-btn">
-                    <i class="fas fa-save"></i> Save Contact
-                </button>
-                <button type="button" id="dismissParentGateBtn" class="btn-dash-action"
-                    style="border:1px solid #cbd5e1; background:#ffffff; color:#475569;">
-                    Cancel
-                </button>
+                <div class="parent-form-actions">
+                    <button type="submit" id="parentGateSubmitBtn" class="parent-save-btn">
+                        <i class="fas fa-save"></i> Save Contact
+                    </button>
+                    <button type="button" id="dismissParentGateBtn" class="btn-dash-action"
+                        style="border:1px solid #cbd5e1; background:#ffffff; color:#475569; min-height:46px; justify-content:center;">
+                        Cancel
+                    </button>
+                </div>
             </form>
             <div id="parentGateFeedback" class="parent-form-feedback"></div>
         </section>
