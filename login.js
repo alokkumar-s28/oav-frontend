@@ -16,28 +16,13 @@ const ALLOWED_REDIRECTS = new Set([
     "study-X.html"
 ]);
 
-document.addEventListener("DOMContentLoaded", async () => {
+document.addEventListener("DOMContentLoaded", () => {
     const params = new URLSearchParams(window.location.search);
 
     if (params.get("logout") === "true") {
         try {
             localStorage.removeItem("oav_current_student");
             localStorage.removeItem("oav_student_session");
-        } catch (_) {}
-    }
-
-    // Verify existing HttpOnly server session before redirecting to dashboard
-    if (!params.has("status") && !params.has("logout") && !params.has("error")) {
-        try {
-            const meRes = await fetch(`${API_BASE}/api/student/me`, { credentials: "include" });
-            if (meRes.ok) {
-                const meData = await meRes.json().catch(() => null);
-                if (meData && meData.authenticated && meData.student &&
-                    (meData.student.status === "active" || meData.student.status === "verified")) {
-                    window.location.replace("dashboard.html");
-                    return;
-                }
-            }
         } catch (_) {}
     }
 
@@ -87,85 +72,107 @@ document.addEventListener("DOMContentLoaded", async () => {
         noticeText.textContent = "Payment verification is required before your study portal can be unlocked. If you already submitted a payment claim, please allow our admin a short time to verify it.";
     }
 
-    loginForm.addEventListener("submit", async (event) => {
-        event.preventDefault();
+    let loginInFlight = false;
+    if (loginForm) {
+        loginForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            loginInFlight = true;
 
-        errorBanner.style.display = "none";
-        errorBanner.textContent = "";
+            errorBanner.style.display = "none";
+            errorBanner.textContent = "";
 
-        const rawEnrollment = enrollmentField.value.trim().toUpperCase();
-        const rawMobile = mobileField.value.trim();
-        const cleanMobile = rawMobile.replace(/\D/g, "").slice(-10);
+            const rawEnrollment = enrollmentField.value.trim().toUpperCase();
+            const rawMobile = mobileField.value.trim();
+            const cleanMobile = rawMobile.replace(/\D/g, "").slice(-10);
 
-        if (!rawEnrollment) {
-            showError("Please enter your Enrollment ID.");
-            return;
-        }
-        if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-            showError("Please enter your valid 10-digit registered mobile number.");
-            return;
-        }
-
-        const origText = loginSubmitBtn.innerHTML;
-        loginSubmitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Authenticating...';
-        loginSubmitBtn.disabled = true;
-
-        try {
-            const response = await fetch(`${API_BASE}/api/student/login`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ enrollmentId: rawEnrollment, mobile: cleanMobile })
-            });
-
-            const data = await response.json().catch(() => null);
-            if (!data || typeof data !== "object") {
-                showError(`Server error (HTTP ${response.status}). Please try again.`);
-                loginSubmitBtn.innerHTML = origText;
-                loginSubmitBtn.disabled = false;
+            if (!rawEnrollment) {
+                loginInFlight = false;
+                showError("Please enter your Enrollment ID.");
+                return;
+            }
+            if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+                loginInFlight = false;
+                showError("Please enter your valid 10-digit registered mobile number.");
                 return;
             }
 
-            if (response.ok && data.success) {
-                if (data.student) {
-                    try {
-                        localStorage.setItem("oav_current_student", JSON.stringify(data.student));
-                    } catch (_) {}
+            const origText = loginSubmitBtn.innerHTML;
+            loginSubmitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Authenticating...';
+            loginSubmitBtn.disabled = true;
+
+            try {
+                const response = await fetch(`${API_BASE}/api/student/login`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ enrollmentId: rawEnrollment, mobile: cleanMobile })
+                });
+
+                const data = await response.json().catch(() => null);
+                if (!data || typeof data !== "object") {
+                    showError(`Server error (HTTP ${response.status}). Please try again.`);
+                    loginSubmitBtn.innerHTML = origText;
+                    loginSubmitBtn.disabled = false;
+                    return;
                 }
 
-                if (typeof NotificationService !== "undefined" && NotificationService.sendLoginNotification) {
-                    await NotificationService.sendLoginNotification(data.student || {
-                        enrollment_id: rawEnrollment,
-                        mobile: cleanMobile
-                    }).catch(() => {});
+                if (response.ok && data.success) {
+                    if (data.student) {
+                        try {
+                            localStorage.setItem("oav_current_student", JSON.stringify(data.student));
+                        } catch (_) {}
+                    }
+
+                    if (typeof NotificationService !== "undefined" && NotificationService.sendLoginNotification) {
+                        await NotificationService.sendLoginNotification(data.student || {
+                            enrollment_id: rawEnrollment,
+                            mobile: cleanMobile
+                        }).catch(() => {});
+                    }
+
+                    const requestedTarget = String(data.redirect || "dashboard.html").replace(/^\/+/, "");
+                    const safeTarget = ALLOWED_REDIRECTS.has(requestedTarget) ? requestedTarget : "dashboard.html";
+
+                    loginSubmitBtn.innerHTML = '<i class="fas fa-check"></i> Success! Opening Dashboard...';
+                    setTimeout(() => {
+                        window.location.href = safeTarget;
+                    }, 250);
+                    return;
                 }
 
-                const requestedTarget = String(data.redirect || "dashboard.html").replace(/^\/+/, "");
-                const safeTarget = ALLOWED_REDIRECTS.has(requestedTarget) ? requestedTarget : "dashboard.html";
+                if (response.status === 409 && data.code === "SESSION_ALREADY_ACTIVE") {
+                    showError(data.error || "This Student Enrollment ID is already logged in on another browser or device. Log out there first or contact Admin.");
+                    loginSubmitBtn.innerHTML = origText;
+                    loginSubmitBtn.disabled = false;
+                    return;
+                }
 
-                loginSubmitBtn.innerHTML = '<i class="fas fa-check"></i> Success! Opening Dashboard...';
-                setTimeout(() => {
-                    window.location.href = safeTarget;
-                }, 250);
-                return;
-            }
-
-            if (response.status === 409 && data.code === "SESSION_ALREADY_ACTIVE") {
-                showError(data.error || "This Student Enrollment ID is already logged in on another browser or device. Log out there first or contact Admin.");
+                showError(data.error || "Authentication failed. Please verify your credentials.");
                 loginSubmitBtn.innerHTML = origText;
                 loginSubmitBtn.disabled = false;
-                return;
+            } catch (err) {
+                showError("Could not connect to server to verify your account. Please check your internet connection and try again.");
+                loginSubmitBtn.innerHTML = origText;
+                loginSubmitBtn.disabled = false;
+            } finally {
+                loginInFlight = false;
             }
+        });
+    }
 
-            showError(data.error || "Authentication failed. Please verify your credentials.");
-            loginSubmitBtn.innerHTML = origText;
-            loginSubmitBtn.disabled = false;
-        } catch (err) {
-            showError("Could not connect to server to verify your account. Please check your internet connection and try again.");
-            loginSubmitBtn.innerHTML = origText;
-            loginSubmitBtn.disabled = false;
-        }
-    });
+    // Verify existing HttpOnly server session in parallel without blocking form submit attachment
+    if (!params.has("status") && !params.has("logout") && !params.has("error")) {
+        fetch(`${API_BASE}/api/student/me`, { credentials: "include" })
+            .then(async (meRes) => {
+                if (!meRes.ok || loginInFlight) return;
+                const meData = await meRes.json().catch(() => null);
+                if (!loginInFlight && meData && meData.authenticated && meData.student &&
+                    (meData.student.status === "active" || meData.student.status === "verified")) {
+                    window.location.replace("dashboard.html");
+                }
+            })
+            .catch(() => {});
+    }
 
     function showError(msg) {
         errorBanner.textContent = "";
