@@ -1,7 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
-const { getSupabaseKey, sbSelect, sbSelectAll, sbQuery, sbWriteSchemaSafe } = require("./_supabase");
+const { getSupabaseKey, isDbConfigured, sbSelect, sbSelectAll, sbQuery, sbWriteSchemaSafe } = require("./_supabase");
 const { sendAdminNotificationEmail } = require("./_mailer");
 const { resolveSessionStudent } = require("./_session");
 const {
@@ -110,7 +110,7 @@ module.exports = async function handler(req, res) {
     // 1. Health Check
     if (route === "health" && method === "GET") {
       if (!enforceRateLimit(req, res, "portal_health", 60)) return;
-      const dbConfigured = Boolean(getSupabaseKey());
+      const dbConfigured = isDbConfigured();
       const adminConfigured = Boolean(getAdminToken());
       const sessionSecretConfigured = Boolean(getSessionSecret("student"));
       const adminOk = isAdminRequest(req);
@@ -201,7 +201,7 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: "Please select a valid district or city." });
       }
 
-      if (!getSupabaseKey()) {
+      if (!isDbConfigured()) {
         return res.status(503).json({
           code: "DB_NOT_CONFIGURED",
           error: "Enrollment database is not configured yet. Admin: set SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables."

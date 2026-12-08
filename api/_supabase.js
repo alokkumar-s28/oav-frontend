@@ -1,5 +1,7 @@
 "use strict";
 
+const crypto = require("crypto");
+
 const SUPABASE_URL = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "https://bnlymzocydhmpuzmiwlz.supabase.co").replace(/\/+$/, "");
 
 function getSupabaseServiceKey() {
@@ -11,12 +13,105 @@ function getSupabaseServiceKey() {
   ).trim();
 }
 
+function getEdgeBridgeKey() {
+  return String(process.env.VERCEL_EDGE_BRIDGE_KEY || "").trim();
+}
+
+function hasEdgeBridgeKey() {
+  return Boolean(getEdgeBridgeKey());
+}
+
 function getSupabaseKey() {
   return getSupabaseServiceKey() || String(process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
 }
 
 function hasServiceRoleKey() {
   return Boolean(getSupabaseServiceKey());
+}
+
+function isDbConfigured() {
+  return Boolean(getSupabaseServiceKey() || hasEdgeBridgeKey() || String(process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim());
+}
+
+let cachedBridgeKeySrc = "";
+let cachedBridgeKeyObj = null;
+
+function getEdgeBridgePrivateKeyObj() {
+  const raw = getEdgeBridgeKey();
+  if (!raw) return null;
+  if (cachedBridgeKeyObj && cachedBridgeKeySrc === raw) return cachedBridgeKeyObj;
+  const parsed = raw.includes("BEGIN ")
+    ? crypto.createPrivateKey({ key: raw, format: "pem" })
+    : crypto.createPrivateKey({ key: Buffer.from(raw, "base64"), format: "der", type: "pkcs8" });
+  cachedBridgeKeySrc = raw;
+  cachedBridgeKeyObj = parsed;
+  return parsed;
+}
+
+async function sbBridgeQuery(endpoint, options = {}) {
+  const privateKey = getEdgeBridgePrivateKeyObj();
+  if (!privateKey) {
+    const err = new Error("Signed database bridge private key is not configured.");
+    err.status = 503;
+    err.code = "DB_NOT_CONFIGURED";
+    throw err;
+  }
+  const cleanEndpoint = String(endpoint || "").replace(/^\/+/, "");
+  const method = String(options.method || "GET").toUpperCase();
+  const inHeaders = options.headers || {};
+  let prefer = "";
+  let range = "";
+  for (const [k, v] of Object.entries(inHeaders)) {
+    const lk = String(k).toLowerCase();
+    if (lk === "prefer" && v !== undefined && v !== null) prefer = String(v);
+    else if (lk === "range" && v !== undefined && v !== null) range = String(v);
+  }
+  const bodyText = options.body !== undefined && options.body !== null ? String(options.body) : "";
+  const reqHash = crypto
+    .createHash("sha256")
+    .update(`${method}\n${cleanEndpoint}\n${prefer}\n${range}\n${bodyText}`, "utf8")
+    .digest("hex");
+  const nowSec = Math.floor(Date.now() / 1000);
+  const claimsObj = {
+    v: 1,
+    iss: "oav-vercel-api",
+    aud: "oav-supabase-db-bridge",
+    iat: nowSec,
+    exp: nowSec + 45,
+    jti: crypto.randomBytes(16).toString("base64url"),
+    reqHash
+  };
+  const claimsB64 = Buffer.from(JSON.stringify(claimsObj), "utf8").toString("base64url");
+  const sigB64 = crypto
+    .sign("sha256", Buffer.from(claimsB64, "ascii"), {
+      key: privateKey,
+      dsaEncoding: "ieee-p1363"
+    })
+    .toString("base64url");
+
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 15000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(`${SUPABASE_URL}/functions/v1/db-bridge`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "x-oav-bridge-claims": claimsB64,
+        "x-oav-bridge-sig": sigB64
+      },
+      body: JSON.stringify({
+        method,
+        endpoint: cleanEndpoint,
+        prefer,
+        range,
+        bodyText
+      })
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Legacy cohort roll numbers kept strictly server-side (never exposed in client JS)
@@ -60,9 +155,13 @@ function getLegacyRoll(enrollmentId) {
 }
 
 async function sbQuery(endpoint, options = {}) {
-  const key = getSupabaseKey();
+  let key = getSupabaseServiceKey();
+  if (!key && hasEdgeBridgeKey()) {
+    return await sbBridgeQuery(endpoint, options);
+  }
+  if (!key) key = getSupabaseKey();
   if (!key) {
-    const err = new Error("Database credentials (SUPABASE_SERVICE_ROLE_KEY) are not configured on Vercel. Add SUPABASE_SERVICE_ROLE_KEY in Vercel Settings -> Environment Variables.");
+    const err = new Error("Database credentials (SUPABASE_SERVICE_ROLE_KEY or VERCEL_EDGE_BRIDGE_KEY) are not configured on Vercel. Add SUPABASE_SERVICE_ROLE_KEY in Vercel Settings -> Environment Variables.");
     err.status = 503;
     err.code = "DB_NOT_CONFIGURED";
     throw err;
@@ -179,6 +278,8 @@ module.exports = {
   SUPABASE_URL,
   getSupabaseKey,
   hasServiceRoleKey,
+  hasEdgeBridgeKey,
+  isDbConfigured,
   getLegacyRoll,
   sbQuery,
   sbSelect,
