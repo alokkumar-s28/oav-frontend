@@ -445,15 +445,16 @@ async function loadPendingClassesForDashboard() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+    setupEventListeners();
     try {
         await loadDashboardData();
-        await loadProgressData();
-        await loadAnnouncements();
+        await Promise.all([
+            loadProgressData(),
+            loadAnnouncements()
+        ]);
     } catch (err) {
         console.error("Dashboard initialization error:", err);
     }
-
-    setupEventListeners();
 });
 
 async function loadDashboardData() {
