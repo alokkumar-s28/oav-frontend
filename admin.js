@@ -1055,7 +1055,7 @@ document.addEventListener("click", async (e) => {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ status: newStatus })
             });
-            await loadAdminData();
+            await loadAdminData(undefined, true);
         } catch (err) {
             alert("Status update failed: " + err.message);
         }
@@ -1069,7 +1069,7 @@ document.addEventListener("click", async (e) => {
         try {
             await adminFetch(`/api/admin/students/${encodeURIComponent(id)}`, { method: "DELETE" });
             alert(`✅ Student ${studentName} (${id}) has been permanently removed.`);
-            await loadAdminData();
+            await loadAdminData(undefined, true);
         } catch (err) {
             alert("Failed to remove student: " + err.message);
         }
@@ -1081,7 +1081,7 @@ document.addEventListener("click", async (e) => {
         try {
             await adminFetch(`/api/admin/students/${encodeURIComponent(id)}/reset-session`, { method: "POST" });
             alert(`✅ Active session cleared for ${id}. The student can now log in cleanly.`);
-            await loadAdminData();
+            await loadAdminData(undefined, true);
         } catch (err) {
             alert("Failed to reset session: " + err.message);
         }
@@ -1111,8 +1111,8 @@ document.addEventListener("click", async (e) => {
             alert("Invalid or unsafe video link.");
             return;
         }
-        embedUrl = cleanUrl;
-        watchUrl = cleanUrl;
+        let embedUrl = cleanUrl;
+        let watchUrl = cleanUrl;
 
         const ytId = extractYouTubeId(cleanUrl);
         if (ytId) {
@@ -1194,7 +1194,7 @@ document.addEventListener("click", async (e) => {
         try {
             await adminFetch(`/api/admin/lessons/${id}`, { method: "DELETE" });
             alert(`✅ Class / Lesson deleted successfully.`);
-            await loadAdminData();
+            await loadAdminData(undefined, true);
         } catch (err) {
             alert("Failed to delete lesson: " + err.message);
         }
@@ -1208,7 +1208,7 @@ document.addEventListener("click", async (e) => {
         try {
             await adminFetch(`/api/admin/notes/${id}`, { method: "DELETE" });
             alert(`✅ Study Note deleted successfully.`);
-            await loadAdminData();
+            await loadAdminData(undefined, true);
         } catch (err) {
             alert("Failed to delete note: " + err.message);
         }
@@ -1284,7 +1284,7 @@ if (addLessonForm) {
 
             alert(`✅ ${lessonType === 'live' ? 'Live Stream' : 'Video Lesson'} "${title}" published live for Class ${studentClass} (${subject})!`);
             addLessonForm.reset();
-            await loadAdminData();
+            await loadAdminData(undefined, true);
         } catch (err) {
             alert("Failed to add class: " + err.message);
         } finally {
@@ -1329,7 +1329,7 @@ if (addNoteForm) {
 
             alert(`✅ Study Note "${title}" published for Class ${studentClass} (${subject})!`);
             addNoteForm.reset();
-            await loadAdminData();
+            await loadAdminData(undefined, true);
         } catch (err) {
             alert("Failed to publish study note: " + err.message);
         } finally {

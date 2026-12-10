@@ -2,7 +2,8 @@
 
 const crypto = require("crypto");
 const { getSupabaseKey, isDbConfigured, sbSelect, sbSelectAll, sbQuery, sbWriteSchemaSafe } = require("./_supabase");
-const { sendAdminNotificationEmail } = require("./_mailer");
+const { sendAdminNotificationEmail, sendStudentEnrollmentEmail } = require("./_mailer");
+const { getProviderStatus, sendPhoneMessage } = require("./_messenger");
 const { resolveSessionStudent } = require("./_session");
 const {
   applySecurityHeaders,
@@ -225,20 +226,50 @@ module.exports = async function handler(req, res) {
           { full_name, email, student_class, school_type, city, school: school || "General School" }
         ).catch(() => null);
 
-        await Promise.race([
+        const notifyJobs = [
           sendAdminNotificationEmail({
             eventType: "student_enrollment",
             student: { enrollmentId: pendingMatch.enrollment_id, name: full_name, mobile, email, class: student_class, city, school },
             clientIp: getClientIp(req)
-          }).catch(() => { }),
-          new Promise(r => setTimeout(r, 1500))
+          }).catch(err => ({ sent: false, error: err && err.message })),
+          sendStudentEnrollmentEmail({
+            toEmail: email,
+            studentName: full_name,
+            enrollmentId: pendingMatch.enrollment_id,
+            studentClass: student_class,
+            mobile,
+            city,
+            school
+          }).catch(err => ({ sent: false, error: err && err.message }))
+        ];
+        const smsCfg = getProviderStatus();
+        if (smsCfg.fast2sms || smsCfg.twilio || smsCfg.whatsappCloud) {
+          notifyJobs.push(
+            sendPhoneMessage({
+              phone: mobile,
+              text: `OAV Mantra: Enrollment saved for ${full_name} (Class ${student_class}). Your ID is ${pendingMatch.enrollment_id}. Complete Rs 500 fee proof on oavmantra.vercel.app.`,
+              student: { full_name, student_class, enrollment_id: pendingMatch.enrollment_id },
+              lesson: { title: "Enrollment" }
+            }).catch(() => ({ ok: false }))
+          );
+        }
+        const settled = await Promise.race([
+          Promise.allSettled(notifyJobs),
+          new Promise(r => setTimeout(() => r(null), 7500))
         ]);
+        const adminEmailSent = Boolean(Array.isArray(settled) && settled[0]?.value?.sent);
+        const studentEmailSent = Boolean(Array.isArray(settled) && settled[1]?.value?.sent);
+        const smsSent = Boolean(Array.isArray(settled) && settled[2]?.value?.ok);
 
         return res.status(200).json({
           success: true,
           reused: true,
           enrollmentId: pendingMatch.enrollment_id,
-          updated: true
+          updated: true,
+          adminEmailSent,
+          studentEmailSent,
+          smsSent,
+          emailSent: adminEmailSent || studentEmailSent
         });
       }
 
@@ -284,16 +315,49 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: errMsg || "Enrollment submission failed." });
       }
 
-      await Promise.race([
+      const notifyJobs = [
         sendAdminNotificationEmail({
           eventType: "student_enrollment",
           student: { enrollmentId: enrollment_id, name: full_name, mobile, email, class: student_class, city, school },
           clientIp: getClientIp(req)
-        }).catch(() => { }),
-        new Promise(r => setTimeout(r, 1500))
+        }).catch(err => ({ sent: false, error: err && err.message })),
+        sendStudentEnrollmentEmail({
+          toEmail: email,
+          studentName: full_name,
+          enrollmentId: enrollment_id,
+          studentClass: student_class,
+          mobile,
+          city,
+          school
+        }).catch(err => ({ sent: false, error: err && err.message }))
+      ];
+      const smsCfg = getProviderStatus();
+      if (smsCfg.fast2sms || smsCfg.twilio || smsCfg.whatsappCloud) {
+        notifyJobs.push(
+          sendPhoneMessage({
+            phone: mobile,
+            text: `OAV Mantra: Enrollment saved for ${full_name} (Class ${student_class}). Your ID is ${enrollment_id}. Complete Rs 500 fee proof on oavmantra.vercel.app.`,
+            student: { full_name, student_class, enrollment_id },
+            lesson: { title: "Enrollment" }
+          }).catch(() => ({ ok: false }))
+        );
+      }
+      const settled = await Promise.race([
+        Promise.allSettled(notifyJobs),
+        new Promise(r => setTimeout(() => r(null), 7500))
       ]);
+      const adminEmailSent = Boolean(Array.isArray(settled) && settled[0]?.value?.sent);
+      const studentEmailSent = Boolean(Array.isArray(settled) && settled[1]?.value?.sent);
+      const smsSent = Boolean(Array.isArray(settled) && settled[2]?.value?.ok);
 
-      return res.status(201).json({ success: true, enrollmentId: enrollment_id });
+      return res.status(201).json({
+        success: true,
+        enrollmentId: enrollment_id,
+        adminEmailSent,
+        studentEmailSent,
+        smsSent,
+        emailSent: adminEmailSent || studentEmailSent
+      });
     }
 
     // 5. POST /api/payments
@@ -415,7 +479,7 @@ module.exports = async function handler(req, res) {
         return res.status(500).json({ error: "Payment saved, but failed to update enrollment status to payment_review." });
       }
 
-      await Promise.race([
+      const payMailRes = await Promise.race([
         sendAdminNotificationEmail({
           eventType: "payment_submitted",
           student: { enrollmentId: enrollment_id, name: student.full_name, class: student.student_class },
@@ -429,15 +493,16 @@ module.exports = async function handler(req, res) {
             paymentMethod
           },
           clientIp: getClientIp(req)
-        }).catch(() => { }),
-        new Promise(r => setTimeout(r, 1500))
+        }).catch(err => ({ sent: false, error: err && err.message })),
+        new Promise(r => setTimeout(() => r({ sent: false, timedOut: true }), 7500))
       ]);
 
       return res.status(200).json({
         success: true,
         message: "Payment recorded successfully.",
         driveUploaded: Boolean(driveFileUrl),
-        driveFileUrl: driveFileUrl || null
+        driveFileUrl: driveFileUrl || null,
+        adminEmailSent: Boolean(payMailRes && payMailRes.sent)
       });
     }
 

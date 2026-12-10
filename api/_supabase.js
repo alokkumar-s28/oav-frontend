@@ -71,47 +71,56 @@ async function sbBridgeQuery(endpoint, options = {}) {
     .createHash("sha256")
     .update(`${method}\n${cleanEndpoint}\n${prefer}\n${range}\n${bodyText}`, "utf8")
     .digest("hex");
-  const nowSec = Math.floor(Date.now() / 1000);
-  const claimsObj = {
-    v: 1,
-    iss: "oav-vercel-api",
-    aud: "oav-supabase-db-bridge",
-    iat: nowSec,
-    exp: nowSec + 45,
-    jti: crypto.randomBytes(16).toString("base64url"),
-    reqHash
-  };
-  const claimsB64 = Buffer.from(JSON.stringify(claimsObj), "utf8").toString("base64url");
-  const sigB64 = crypto
-    .sign("sha256", Buffer.from(claimsB64, "ascii"), {
-      key: privateKey,
-      dsaEncoding: "ieee-p1363"
-    })
-    .toString("base64url");
-
-  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 15000;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(`${SUPABASE_URL}/functions/v1/db-bridge`, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        "x-oav-bridge-claims": claimsB64,
-        "x-oav-bridge-sig": sigB64
-      },
-      body: JSON.stringify({
-        method,
-        endpoint: cleanEndpoint,
-        prefer,
-        range,
-        bodyText
+  const executeSignedFetch = async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const claimsObj = {
+      v: 1,
+      iss: "oav-vercel-api",
+      aud: "oav-supabase-db-bridge",
+      iat: nowSec,
+      exp: nowSec + 45,
+      jti: crypto.randomBytes(16).toString("base64url"),
+      reqHash
+    };
+    const claimsB64 = Buffer.from(JSON.stringify(claimsObj), "utf8").toString("base64url");
+    const sigB64 = crypto
+      .sign("sha256", Buffer.from(claimsB64, "ascii"), {
+        key: privateKey,
+        dsaEncoding: "ieee-p1363"
       })
-    });
-  } finally {
-    clearTimeout(timer);
+      .toString("base64url");
+
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 15000;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(`${SUPABASE_URL}/functions/v1/db-bridge`, {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "x-oav-bridge-claims": claimsB64,
+          "x-oav-bridge-sig": sigB64
+        },
+        body: JSON.stringify({
+          method,
+          endpoint: cleanEndpoint,
+          prefer,
+          range,
+          bodyText
+        })
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let res = await executeSignedFetch();
+  if (method === "GET" && (res.status === 502 || res.status === 503 || res.status === 504)) {
+    await new Promise(r => setTimeout(r, 250));
+    res = await executeSignedFetch();
   }
+  return res;
 }
 
 // Legacy cohort roll numbers kept strictly server-side (never exposed in client JS)

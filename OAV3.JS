@@ -1250,6 +1250,7 @@ if (enrollmentForm) {
             school: finalSchool
         };
 
+        let enrollEmailSent = false;
         try {
             const res = await fetch(`${API_BASE}/api/enroll`, {
                 method: 'POST',
@@ -1272,6 +1273,7 @@ if (enrollmentForm) {
                 return;
             }
             if (data.enrollmentId) currentEnrollmentId = data.enrollmentId;
+            enrollEmailSent = Boolean(data.studentEmailSent);
         } catch (netErr) {
             console.error('Enrollment network error:', netErr);
             showToast('Unable to connect to enrollment server. Please check your internet connection and try again, or call +91 89175 31123.', 'error');
@@ -1292,7 +1294,11 @@ if (enrollmentForm) {
                 <strong>Class:</strong> Class ${escapeHtml(studentClass)} (${escapeHtml(payload.city)})<br>
                 <strong>Registration Fee:</strong> <span style="color: var(--accent); font-weight: 800;">₹500</span>
             </div>
-            <p style="color: var(--text-muted); font-size: 0.9rem;">Your details are recorded. Click below to complete fee verification.</p>
+            <p style="color: var(--text-muted); font-size: 0.9rem;">
+                ${enrollEmailSent
+                    ? `Confirmation email sent to <strong>${escapeHtml(email)}</strong>. Click below to complete fee verification.`
+                    : 'Your details are recorded. Click below to complete fee verification.'}
+            </p>
         `;
 
         showToast('Enrollment details saved! Proceed to payment.', 'success');

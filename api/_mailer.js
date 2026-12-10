@@ -35,9 +35,22 @@ const transporter = {
   async sendMail(mailOptions) {
     const t = getTransporter();
     if (!t) throw new Error("SMTP credentials are not configured.");
-    return await t.sendMail(mailOptions);
+    try {
+      return await t.sendMail(mailOptions);
+    } catch (err) {
+      cachedTransporter = null;
+      console.error("[Mailer Error]:", err && err.message ? err.message : err);
+      throw err;
+    }
   }
 };
+
+function parseEmailList(raw) {
+  return String(raw || "")
+    .split(/[,;]+/)
+    .map(s => String(s || "").replace(/[\r\n\0]/g, "").trim().toLowerCase())
+    .filter(addr => addr && isValidEmail(addr));
+}
 
 function escHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, c => ({
@@ -91,6 +104,55 @@ function wrapEmailLayout({ badgeColor = "#2563eb", badgeText, headerTitle, title
       </div>
     </div>
   `;
+}
+
+async function sendStudentEnrollmentEmail({ toEmail, studentName, enrollmentId, studentClass, mobile, city, school }) {
+  const cleanTo = parseEmailList(toEmail)[0];
+  if (!cleanTo || !SMTP_USER || !SMTP_PASS) {
+    return { sent: false, reason: "SMTP credentials or student email missing" };
+  }
+  const name = escHtml(studentName || "Student");
+  const eId = escHtml(enrollmentId || "Pending");
+  const grade = escHtml(studentClass || "VI");
+  const mob = escHtml(mobile || "");
+  const dist = escHtml(city || "");
+  const sch = escHtml(school || "");
+
+  const html = wrapEmailLayout({
+    badgeColor: "#2563eb",
+    badgeText: "ENROLLMENT SAVED",
+    headerTitle: "Welcome to OAV Mantra Classes!",
+    subtitle: "Your Student Enrollment ID Has Been Generated",
+    bodyHtml: `
+      <p style="color:#334155; font-size:15px; line-height:1.6;">Dear <strong>${name}</strong>,</p>
+      <p style="color:#334155; font-size:15px; line-height:1.6;">
+        Thank you for registering with <strong>OAV Mantra Classes</strong>. Save your Enrollment ID below — you will need it along with your registered mobile number to log in once your Rs. 500 registration fee is verified.
+      </p>
+      <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:16px 18px; margin:18px 0;">
+        <div style="font-size:13px; color:#1d4ed8; font-weight:700; margin-bottom:8px;">YOUR ENROLLMENT SUMMARY</div>
+        <p style="margin:4px 0; font-size:14px; color:#0f172a;"><strong>Enrollment ID:</strong> <code style="background:#dbeafe; padding:2px 8px; border-radius:4px; font-weight:800; color:#1d4ed8;">${eId}</code></p>
+        <p style="margin:4px 0; font-size:14px; color:#0f172a;"><strong>Class:</strong> Class ${grade}</p>
+        <p style="margin:4px 0; font-size:14px; color:#0f172a;"><strong>Registered Mobile:</strong> ${mob}</p>
+        ${dist ? `<p style="margin:4px 0; font-size:14px; color:#0f172a;"><strong>District / School:</strong> ${dist}${sch ? ` (${sch})` : ""}</p>` : ""}
+      </div>
+      <p style="color:#475569; font-size:14px; line-height:1.6;">
+        <strong>Next Step:</strong> Complete the one-time Rs. 500 UPI registration payment on the portal and submit your UTR reference or payment screenshot. If you need help, call or WhatsApp <strong>+91 89175 31123</strong>.
+      </p>
+      <div style="text-align:center; margin-top:22px;">
+        <a href="${PORTAL_BASE_URL}/login.html?enrollment=${encodeURIComponent(enrollmentId || "")}" target="_blank" rel="noopener" style="display:inline-block; background:#2563eb; color:#ffffff; padding:12px 26px; border-radius:8px; text-decoration:none; font-weight:800; font-size:14px;">
+          Open Student Login
+        </a>
+      </div>
+    `
+  });
+
+  await transporter.sendMail({
+    from: `"OAV Mantra Classes" <${SMTP_USER}>`,
+    to: cleanTo,
+    subject: safeSubject(`[OAV Mantra] Enrollment Saved — ID: ${enrollmentId}`),
+    html
+  });
+  return { sent: true };
 }
 
 async function sendStudentStatusEmail({ toEmail, studentName, enrollmentId, studentClass, mobile, approved, reason }) {
@@ -169,8 +231,8 @@ async function sendStudentStatusEmail({ toEmail, studentName, enrollmentId, stud
 }
 
 async function sendAdminNotificationEmail({ eventType = "admin_alert", student = {}, payment = null, clientIp = "Server" }) {
-  const transporter = getTransporter();
-  if (!transporter || !isValidEmail(ADMIN_NOTIFICATION_EMAIL)) {
+  const recipients = parseEmailList(ADMIN_NOTIFICATION_EMAIL);
+  if (!SMTP_USER || !SMTP_PASS || recipients.length === 0) {
     return { sent: false, reason: "SMTP credentials or admin notification email invalid" };
   }
 
@@ -242,7 +304,7 @@ async function sendAdminNotificationEmail({ eventType = "admin_alert", student =
 
   await transporter.sendMail({
     from: `"OAV Mantra Portal" <${SMTP_USER}>`,
-    to: ADMIN_NOTIFICATION_EMAIL,
+    to: recipients.join(", "),
     subject,
     html: wrapEmailLayout({
       badgeColor,
@@ -261,7 +323,9 @@ module.exports = {
   transporter,
   getTransporter,
   escHtml,
-  wrapEmailLayout,
+    wrapEmailLayout,
+  parseEmailList,
+  sendStudentEnrollmentEmail,
   sendStudentStatusEmail,
   sendAdminNotificationEmail
 };

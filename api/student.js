@@ -194,7 +194,7 @@ module.exports = async function handler(req, res) {
           student: safeStudent,
           clientIp: String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "Vercel")
         }).catch(() => { }),
-        new Promise(r => setTimeout(r, 1200))
+        new Promise(r => setTimeout(r, 4500))
       ]);
 
       return res.status(200).json({
