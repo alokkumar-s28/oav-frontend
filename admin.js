@@ -246,25 +246,26 @@ async function loadAlertsSection() {
                     const canSend = Boolean(item.can_send);
                     return `
                         <tr>
-                            <td>
+                            <td data-card-head="true">
                                 <strong>${escapeHtml(item.full_name || "Student")}</strong><br>
                                 <small style="color:#64748b; font-family:monospace;">${escapeHtml(item.enrollment_id)} · Class ${escapeHtml(item.student_class)}</small>
                             </td>
-                            <td>
+                            <td data-label="Contact No.">
                                 <span style="color:#0f172a; font-family:monospace;">S: ${escapeHtml(item.student_mobile || "-")}</span><br>
                                 <small style="font-family:monospace;">${parentText}</small>
                             </td>
-                            <td>
+                            <td data-label="Lesson">
                                 <strong>${escapeHtml(item.lesson_title || "Lesson")}</strong><br>
                                 <small style="color:#64748b;">${escapeHtml(item.subject || "General")} (#${escapeHtml(String(item.lesson_id))})</small>
                             </td>
-                            <td>${typeBadge}</td>
-                            <td>
+                            <td data-label="Attendance">${typeBadge}</td>
+                            <td data-label="Alert Status">
                                 ${canSend
                             ? `<span style="background:#eff6ff; color:#1d4ed8; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Ready to Notify</span>`
                             : `<span style="background:#fef3c7; color:#92400e; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700;">Blocked (No Parent No.)</span>`}
                             </td>
-                            <td style="text-align:right;">
+                            <td data-card-actions="true" style="text-align:right;">
+                                <div class="action-btn-group">
                                 <button type="button"
                                     class="btn-admin btn-admin-secondary"
                                     style="font-size:0.78rem; padding:6px 10px;"
@@ -277,6 +278,7 @@ async function loadAlertsSection() {
                                     ${canSend ? "" : "disabled title=\"No valid student or parent mobile on record\""}>
                                     <i class="fas fa-paper-plane"></i> Send Alert
                                 </button>
+                                </div>
                             </td>
                         </tr>
                     `;
@@ -296,18 +298,18 @@ async function loadAlertsSection() {
                         : `<span style="background:#fef3c7; color:#92400e; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">${escapeHtml(log.delivery_status || "logged")}</span>`;
                     return `
                         <tr>
-                            <td style="font-size:0.82rem; color:#475569;">${escapeHtml(sentDate)}</td>
-                            <td><strong style="font-family:monospace;">${escapeHtml(log.enrollment_id)}</strong></td>
-                            <td style="font-size:0.82rem; font-family:monospace;">
+                            <td data-label="Sent At" style="font-size:0.82rem; color:#475569;">${escapeHtml(sentDate)}</td>
+                            <td data-card-head="true"><strong style="font-family:monospace;">${escapeHtml(log.enrollment_id)}</strong></td>
+                            <td data-label="Recipients" style="font-size:0.82rem; font-family:monospace;">
                                 S: ${escapeHtml(log.student_mobile || "-")}<br>
                                 P: ${escapeHtml(log.parent_mobile || "-")}
                             </td>
-                            <td style="font-size:0.82rem;">
+                            <td data-label="Lesson" style="font-size:0.82rem;">
                                 Lesson #${escapeHtml(String(log.lesson_id || "-"))}<br>
                                 <small style="color:#64748b;">${escapeHtml(log.alert_type || "not_viewed")}</small>
                             </td>
-                            <td style="font-size:0.82rem; text-transform:uppercase; font-weight:600;">${escapeHtml(log.channel || "-")}</td>
-                            <td>
+                            <td data-label="Channel" style="font-size:0.82rem; text-transform:uppercase; font-weight:600;">${escapeHtml(log.channel || "-")}</td>
+                            <td data-label="Result">
                                 ${statusBadge}<br>
                                 <small style="color:#64748b;">${escapeHtml(log.provider_summary || "")}</small>
                             </td>
@@ -425,13 +427,32 @@ async function loadAdminData(explicitPassword, useExistingCookieSession = false)
             if (adminTokenInput) adminTokenInput.value = "";
         }
 
-        const [overview, paymentsRes, studentsRes, lessonsRes, notesRes] = await Promise.all([
-            adminFetch("/api/admin/overview"),
-            adminFetch("/api/admin/payments"),
-            adminFetch("/api/admin/students"),
-            adminFetch("/api/admin/lessons"),
-            adminFetch("/api/admin/notes")
-        ]);
+        let overview = null;
+        let paymentsRes = null;
+        let studentsRes = null;
+        let lessonsRes = null;
+        let notesRes = null;
+
+        try {
+            const bootstrap = await adminFetch("/api/admin/bootstrap");
+            if (bootstrap && bootstrap.overview && Array.isArray(bootstrap.students)) {
+                overview = bootstrap.overview;
+                paymentsRes = { payments: bootstrap.payments || [] };
+                studentsRes = { students: bootstrap.students || [] };
+                lessonsRes = { lessons: bootstrap.lessons || [] };
+                notesRes = { notes: bootstrap.notes || [] };
+            }
+        } catch (_) { }
+
+        if (!overview) {
+            [overview, paymentsRes, studentsRes, lessonsRes, notesRes] = await Promise.all([
+                adminFetch("/api/admin/overview"),
+                adminFetch("/api/admin/payments"),
+                adminFetch("/api/admin/students"),
+                adminFetch("/api/admin/lessons"),
+                adminFetch("/api/admin/notes")
+            ]);
+        }
 
         if (loginInput) loginInput.value = "";
         if (adminTokenInput) adminTokenInput.value = "";
@@ -439,6 +460,7 @@ async function loadAdminData(explicitPassword, useExistingCookieSession = false)
 
         paymentsList = paymentsRes.payments || [];
         studentsList = studentsRes.students || [];
+        rebuildStudentIndex();
         lessonsList = lessonsRes.lessons || [];
         notesList = notesRes.notes || [];
 
@@ -471,11 +493,22 @@ async function loadAdminData(explicitPassword, useExistingCookieSession = false)
     }
 }
 
-// --- Helper: Retrieve Student Photo ---
+// --- Helper: Retrieve Student Photo (O(1) lookup index) ---
+let studentByEnrollmentMap = new Map();
+function rebuildStudentIndex() {
+    studentByEnrollmentMap = new Map();
+    for (const s of studentsList) {
+        const key = String(s && s.enrollment_id || "").trim().toUpperCase();
+        if (key && !studentByEnrollmentMap.has(key)) {
+            studentByEnrollmentMap.set(key, s);
+        }
+    }
+}
+
 function getRecordPhoto(r) {
     if (!r) return null;
     const enrollmentKey = String(r.enrollment_id || "").trim().toUpperCase();
-    const studentObj = studentsList.find(s => String(s.enrollment_id || "").trim().toUpperCase() === enrollmentKey) || {};
+    const studentObj = studentByEnrollmentMap.get(enrollmentKey) || {};
     const localPhoto = localStorage.getItem(`oav_student_photo_${enrollmentKey}`);
     const photo = r.photo || r.drive_photo_url || studentObj.photo || studentObj.drive_photo_url || localPhoto;
     if (photo && (photo.startsWith('data:image/') || photo.startsWith('http') || photo.startsWith('/'))) {
@@ -487,7 +520,7 @@ function getRecordPhoto(r) {
 function getRecordDrivePhoto(r) {
     if (!r) return null;
     const enrollmentKey = String(r.enrollment_id || "").trim().toUpperCase();
-    const studentObj = studentsList.find(s => String(s.enrollment_id || "").trim().toUpperCase() === enrollmentKey) || {};
+    const studentObj = studentByEnrollmentMap.get(enrollmentKey) || {};
     return r.drive_photo_url || studentObj.drive_photo_url || null;
 }
 
@@ -639,35 +672,35 @@ function renderView() {
 
             return `
                         <tr>
-                            <td>
+                            <td data-card-head="true">
                                 <div style="display:flex; align-items:center; gap:10px;">
                                     <div style="width:38px; height:38px; min-width:38px; border-radius:50%; overflow:hidden; background:#e2e8f0; display:flex; align-items:center; justify-content:center; border:1.5px solid #cbd5e1; ${hasPPhoto ? 'cursor:pointer;' : ''}" ${hasPPhoto ? `data-action="view-student-photo" data-name="${escapeHtml(p.full_name)}" data-photo="${escapeHtml(pPhoto)}" data-drive="${escapeHtml(pDrivePhoto)}"` : ''} title="${hasPPhoto ? 'Click to view photo' : 'No photo uploaded'}">
-                                        ${hasPPhoto ? `<img src="${escapeHtml(pPhoto)}" alt="Photo" style="width:100%; height:100%; object-fit:cover;" onerror="this.outerHTML='<i class=&quot;fas fa-user-graduate&quot; style=&quot;color:#64748b; font-size:1rem;&quot;></i>'">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1rem;"></i>`}
+                                        ${hasPPhoto ? `<img loading="lazy" decoding="async" src="${escapeHtml(pPhoto)}" alt="Photo" style="width:100%; height:100%; object-fit:cover;" onerror="this.outerHTML='<i class=&quot;fas fa-user-graduate&quot; style=&quot;color:#64748b; font-size:1rem;&quot;></i>'">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1rem;"></i>`}
                                     </div>
-                                    <div>
+                                    <div style="min-width:0;">
                                         <strong>${escapeHtml(p.full_name)}</strong><br>
                                         <span style="font-family:monospace; color:#2563eb; font-size:0.85rem;">${escapeHtml(p.enrollment_id)}</span>
                                     </div>
                                 </div>
                             </td>
-                            <td><span style="font-weight:700;">Class ${escapeHtml(p.student_class)}</span></td>
-                            <td>₹${escapeHtml(p.amount || 500)} <small>(${escapeHtml(p.payment_method)})</small></td>
-                            <td><code style="background:#f1f5f9; padding:2px 6px; border-radius:4px; font-weight:600;">${escapeHtml(p.transaction_id || '—')}</code></td>
-                            <td>
+                            <td data-label="Class"><span style="font-weight:700;">Class ${escapeHtml(p.student_class)}</span></td>
+                            <td data-label="Amount">₹${escapeHtml(p.amount || 500)} <small>(${escapeHtml(p.payment_method)})</small></td>
+                            <td data-label="UTR / Txn"><code style="background:#f1f5f9; padding:2px 6px; border-radius:4px; font-weight:600;">${escapeHtml(p.transaction_id || '—')}</code></td>
+                            <td data-label="Proof">
                                 ${hasScreenshot ? `
-                                    <div style="display:inline-flex; align-items:center; gap:6px;">
-                                        <button type="button" class="btn-admin btn-admin-primary" style="padding:4px 10px; font-size:0.8rem; display:inline-flex; align-items:center; gap:6px;" data-action="view-payment-proof" data-name="${escapeHtml(p.full_name)}" data-proof="${escapeHtml(proofImg)}" data-tx="${escapeHtml(p.transaction_id || '')}" data-enrollment="${escapeHtml(p.enrollment_id)}" data-drive="${escapeHtml(safeDriveProof)}">
+                                    <div style="display:inline-flex; align-items:center; gap:6px; justify-content:flex-end;">
+                                        <button type="button" class="btn-admin btn-admin-primary" style="padding:6px 10px; font-size:0.8rem; display:inline-flex; align-items:center; gap:6px;" data-action="view-payment-proof" data-name="${escapeHtml(p.full_name)}" data-proof="${escapeHtml(proofImg)}" data-tx="${escapeHtml(p.transaction_id || '')}" data-enrollment="${escapeHtml(p.enrollment_id)}" data-drive="${escapeHtml(safeDriveProof)}">
                                             <i class="fas fa-image"></i> View Proof
                                         </button>
-                                        ${hasDrive ? `<a href="${escapeHtml(safeDriveProof)}" target="_blank" rel="noopener" title="Open in Google Drive" style="display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:6px; background:#e8f5e9; color:#1b5e20; text-decoration:none;"><i class="fab fa-google-drive"></i></a>` : ''}
+                                        ${hasDrive ? `<a href="${escapeHtml(safeDriveProof)}" target="_blank" rel="noopener" title="Open in Google Drive" style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:6px; background:#e8f5e9; color:#1b5e20; text-decoration:none;"><i class="fab fa-google-drive"></i></a>` : ''}
                                     </div>
                                 ` : `
                                     <span style="color:#94a3b8; font-size:0.82rem; font-style:italic;">No image</span>
                                 `}
                             </td>
-                            <td>${escapeHtml(p.payment_date || '—')}</td>
-                            <td><span class="status-badge ${escapeHtml(p.status)}">${escapeHtml(String(p.status).replace(/_/g, ' '))}</span></td>
-                            <td>
+                            <td data-label="Date">${escapeHtml(p.payment_date || '—')}</td>
+                            <td data-label="Status"><span class="status-badge ${escapeHtml(p.status)}">${escapeHtml(String(p.status).replace(/_/g, ' '))}</span></td>
+                            <td data-card-actions="true">
                                 <div class="action-btn-group">
                                     ${p.status === 'pending_verification' ? `
                                         <button class="btn-admin btn-admin-success" style="padding:6px 12px; font-size:0.82rem;" data-action="verify-pay" data-id="${escapeHtml(p.id)}">
@@ -695,7 +728,7 @@ function renderView() {
         }
 
         tableContent.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+            <div class="admin-table-summary-bar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
                 <span style="color:#64748b; font-size:0.88rem;">Showing <strong>${filtered.length}</strong> enrolled students</span>
                 <button class="btn-admin btn-admin-secondary" style="font-size:0.82rem; padding:6px 14px;" onclick="document.querySelector('.tab-btn[data-tab=photos]').click();">
                     <i class="fas fa-id-badge"></i> Switch to Photo ID Gallery View
@@ -721,39 +754,45 @@ function renderView() {
 
             return `
                         <tr>
-                            <td style="text-align:center;">
+                            <td data-label="Roll" style="text-align:center;">
                                 <span style="font-family:monospace; font-weight:800; color:#2563eb; background:#eff6ff; padding:4px 8px; border-radius:6px; border:1px solid #bfdbfe; font-size:0.88rem; display:inline-block;">
                                     ${escapeHtml(getStudentRollNo(s))}
                                 </span>
                             </td>
-                            <td>
+                            <td data-card-head="true">
                                 <div style="display:flex; align-items:center; gap:12px;">
                                     <div style="width:44px; height:44px; min-width:44px; border-radius:50%; overflow:hidden; background:#e2e8f0; display:flex; align-items:center; justify-content:center; border:2px solid ${hasPhoto ? '#2563eb' : '#cbd5e1'}; box-shadow:0 1px 4px rgba(0,0,0,0.1); ${hasPhoto ? 'cursor:pointer;' : ''}" ${hasPhoto ? `data-action="view-student-photo" data-name="${escapeHtml(s.full_name)}" data-photo="${escapeHtml(studentPhoto)}" data-drive="${escapeHtml(studentDrivePhoto)}"` : ''} title="${hasPhoto ? 'Click to enlarge HD photo' : 'No photo uploaded'}">
-                                        ${hasPhoto ? `<img src="${escapeHtml(studentPhoto)}" alt="Photo" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.outerHTML='<i class=&quot;fas fa-user-graduate&quot; style=&quot;color:#64748b; font-size:1.15rem;&quot;></i>'">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1.15rem;"></i>`}
+                                        ${hasPhoto ? `<img loading="lazy" decoding="async" src="${escapeHtml(studentPhoto)}" alt="Photo" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.outerHTML='<i class=&quot;fas fa-user-graduate&quot; style=&quot;color:#64748b; font-size:1.15rem;&quot;></i>'">` : `<i class="fas fa-user-graduate" style="color:#64748b; font-size:1.15rem;"></i>`}
                                     </div>
-                                    <div>
+                                    <div style="min-width:0;">
                                         <strong style="font-size:0.95rem;">${escapeHtml(s.full_name)}</strong><br>
                                         <span style="font-family:monospace; color:#2563eb; font-size:0.85rem; font-weight:600;">${escapeHtml(s.enrollment_id)}</span>
                                     </div>
                                 </div>
                             </td>
-                            <td>
+                            <td data-label="Contact">
+                                <div>
                                 <i class="fas fa-phone" style="color:#10b981; font-size:0.8rem;"></i> ${escapeHtml(s.mobile)}<br>
                                 ${s.parent_mobile
                     ? `<small style="color:#1d4ed8; font-weight:600; display:inline-block; margin:2px 0;"><i class="fas fa-user-shield"></i> Parent: ${escapeHtml(s.parent_mobile)}</small><br>`
                     : `<small style="background:#f1f5f9; color:#64748b; padding:1px 6px; border-radius:4px; font-weight:600; display:inline-block; margin:2px 0;">Parent: Optional (Not Added)</small><br>`}
                                 <small style="color:#64748b;">${escapeHtml(s.email)}</small>
+                                </div>
                             </td>
-                            <td><strong style="color:#1e3a8a;">Class ${escapeHtml(s.student_class)}</strong></td>
-                            <td>
+                            <td data-label="Class"><strong style="color:#1e3a8a;">Class ${escapeHtml(s.student_class)}</strong></td>
+                            <td data-label="School">
+                                <div>
                                 <strong>${escapeHtml(s.city)}</strong><br>
                                 <small style="color:#64748b;">${escapeHtml(s.school || 'State / Private')}</small>
+                                </div>
                             </td>
-                            <td>
+                            <td data-label="Status">
+                                <div>
                                 <span class="status-badge ${escapeHtml(s.status)}">${escapeHtml(String(s.status).replace(/_/g, ' '))}</span>
                                 ${s.session_active ? `<br><small style="color:#059669; font-weight:700; display:inline-flex; align-items:center; gap:4px; margin-top:4px;"><i class="fas fa-circle" style="font-size:0.45rem;"></i> Logged In</small>` : ''}
+                                </div>
                             </td>
-                            <td>
+                            <td data-card-actions="true">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                     <button class="btn-admin btn-admin-secondary" style="padding:6px 10px; font-size:0.82rem;" data-action="toggle-status" data-id="${escapeHtml(s.enrollment_id)}" data-status="${escapeHtml(s.status)}">
                                         ${s.status === 'verified' || s.status === 'active' ? '<i class="fas fa-ban"></i> Suspend' : '<i class="fas fa-check-circle"></i> Activate'}
@@ -786,7 +825,7 @@ function renderView() {
         }
 
         tableContent.innerHTML = `
-            <div style="background:#eff6ff; border:1.5px solid #bfdbfe; border-radius:12px; padding:14px 20px; margin-bottom:20px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+            <div class="admin-table-summary-bar" style="background:#eff6ff; border:1.5px solid #bfdbfe; border-radius:12px; padding:14px 18px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
                 <div style="display:flex; align-items:center; gap:12px;">
                     <div style="width:38px; height:38px; border-radius:10px; background:#2563eb; color:#ffffff; display:flex; align-items:center; justify-content:center; font-size:1.15rem; flex-shrink:0;">
                         <i class="fas fa-id-card"></i>
@@ -896,26 +935,30 @@ function renderLessonsTable() {
         const directWatchUrl = ytId ? `https://www.youtube.com/watch?v=${ytId}` : (l.video_url || '#');
         return `
                         <tr>
-                            <td>
+                            <td data-label="Type">
                                 <span style="background:${isLive ? '#fee2e2' : '#dbeafe'}; color:${isLive ? '#dc2626' : '#1d4ed8'}; padding:4px 8px; border-radius:6px; font-size:0.8rem; font-weight:800; display:inline-flex; align-items:center; gap:4px;">
                                     ${isLive ? '<i class="fas fa-circle" style="font-size:0.5rem; color:#dc2626;"></i> LIVE CLASS' : '<i class="fas fa-play-circle"></i> VIDEO'}
                                 </span>
                             </td>
-                            <td><strong style="color:#1e3a8a;">Class ${escapeHtml(l.student_class)}</strong></td>
-                            <td><span style="font-weight:700; color:#2563eb;">${escapeHtml(l.subject)}</span></td>
-                            <td>
+                            <td data-label="Class"><strong style="color:#1e3a8a;">Class ${escapeHtml(l.student_class)}</strong></td>
+                            <td data-label="Subject"><span style="font-weight:700; color:#2563eb;">${escapeHtml(l.subject)}</span></td>
+                            <td data-card-head="true">
                                 <strong>${escapeHtml(l.title)}</strong>
                                 ${l.description ? `<p style="margin:4px 0 0; color:#64748b; font-size:0.84rem;">${escapeHtml(l.description)}</p>` : ''}
                             </td>
-                            <td>
+                            <td data-card-actions="true">
+                                <div class="action-btn-group">
                                 <button class="btn-admin btn-admin-primary" style="padding:6px 12px; font-size:0.84rem; display:inline-flex; align-items:center; gap:6px;" data-action="preview-video" data-url="${escapeHtml(l.video_url || '')}" data-title="${escapeHtml(l.title)}" data-type="${isLive ? 'LIVE' : 'VIDEO'}">
-                                    <i class="fas fa-play"></i> In-App Player Preview
+                                    <i class="fas fa-play"></i> In-App Preview
                                 </button>
+                                </div>
                             </td>
-                            <td>
+                            <td data-card-actions="true">
+                                <div class="action-btn-group">
                                 <button class="btn-admin btn-admin-danger" style="padding:5px 10px; font-size:0.82rem;" data-action="delete-lesson" data-id="${l.id}" data-title="${escapeHtml(l.title)}">
                                     <i class="fas fa-trash-alt"></i> Delete
                                 </button>
+                                </div>
                             </td>
                         </tr>
                     `;
@@ -957,25 +1000,27 @@ function renderNotesTable() {
             <tbody>
                 ${filtered.map(n => `
                     <tr>
-                        <td><strong style="color:#1e3a8a;">Class ${escapeHtml(n.student_class)}</strong></td>
-                        <td><span style="font-weight:700; color:#2563eb;">${escapeHtml(n.subject)}</span></td>
-                        <td><strong>${escapeHtml(n.title)}</strong></td>
-                        <td>
+                        <td data-label="Class"><strong style="color:#1e3a8a;">Class ${escapeHtml(n.student_class)}</strong></td>
+                        <td data-label="Subject"><span style="font-weight:700; color:#2563eb;">${escapeHtml(n.subject)}</span></td>
+                        <td data-card-head="true"><strong>${escapeHtml(n.title)}</strong></td>
+                        <td data-label="File Link">
                             ${safeExternalUrl(n.file_url) ? `
                                 <a href="${escapeHtml(safeExternalUrl(n.file_url))}" target="_blank" rel="noopener" style="color:#2563eb; font-size:0.85rem; font-weight:700; text-decoration:underline;">
                                     <i class="fas fa-file-pdf" style="color:#ef4444;"></i> Open / Download File
                                 </a>
                             ` : '<span style="color:#94a3b8; font-size:0.82rem;">Online Summary</span>'}
                         </td>
-                        <td>
+                        <td data-label="Summary">
                             <span style="color:#64748b; font-size:0.85rem;">
                                 ${escapeHtml((n.content || '').slice(0, 70))}${n.content && n.content.length > 70 ? '...' : ''}
                             </span>
                         </td>
-                        <td>
+                        <td data-card-actions="true">
+                            <div class="action-btn-group">
                             <button class="btn-admin btn-admin-danger" style="padding:5px 10px; font-size:0.82rem;" data-action="delete-note" data-id="${escapeHtml(n.id)}" data-title="${escapeHtml(n.title)}">
                                 <i class="fas fa-trash-alt"></i> Delete
                             </button>
+                            </div>
                         </td>
                     </tr>
                 `).join("")}
@@ -989,6 +1034,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
     btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
+        try { btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); } catch (_) { }
         currentTab = btn.getAttribute("data-tab");
         renderView();
     });
@@ -1355,7 +1401,7 @@ async function loadAnnouncementsAdmin() {
             <h4 style="margin:0 0 10px; color:#0f172a; font-size:0.96rem;">Published Announcements (${list.length})</h4>
             <div style="display:flex; flex-direction:column; gap:10px;">
                 ${list.map(a => `
-                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px;">
+                    <div class="admin-announcement-item">
                         <div style="min-width:0; flex:1;">
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
                                 <span style="background:#dbeafe; color:#1d4ed8; font-size:0.72rem; font-weight:800; padding:2px 8px; border-radius:999px; text-transform:uppercase;">${escapeHtml(a.type || "general")}</span>
@@ -1539,7 +1585,11 @@ if (unlockBtnEl) {
 }
 const refreshBtnEl = document.getElementById("refreshBtn");
 if (refreshBtnEl) refreshBtnEl.addEventListener("click", () => loadAdminData("", true));
-searchInput.addEventListener("input", renderView);
+let adminSearchTimer = null;
+searchInput.addEventListener("input", () => {
+    clearTimeout(adminSearchTimer);
+    adminSearchTimer = setTimeout(renderView, 150);
+});
 classFilter.addEventListener("change", renderView);
 statusFilter.addEventListener("change", renderView);
 const photoFilterSelect = document.getElementById("photoFilter");
@@ -1828,12 +1878,12 @@ window.viewAdminStudentPhoto = function (studentName, photoUrl, driveUrl) {
     }
 
     modal.innerHTML = `
-        <div style="background:#ffffff; border-radius:18px; padding:26px; max-width:440px; width:100%; box-shadow:0 25px 50px -12px rgba(0,0,0,0.35); text-align:center; position:relative; animation: adminModalFadeIn 0.2s ease;">
-            <button onclick="document.getElementById('adminPhotoModal').style.display='none'" style="position:absolute; top:14px; right:14px; background:#f1f5f9; border:none; width:34px; height:34px; border-radius:50%; cursor:pointer; font-size:1.2rem; color:#64748b; display:flex; align-items:center; justify-content:center;">&times;</button>
-            <h3 style="margin:0 0 16px; color:#0f172a; font-size:1.2rem; display:flex; align-items:center; justify-content:center; gap:8px;">
+        <div style="background:#ffffff; border-radius:18px; padding:22px 16px; max-width:440px; width:100%; max-height:92dvh; overflow-y:auto; box-shadow:0 25px 50px -12px rgba(0,0,0,0.35); text-align:center; position:relative; animation: adminModalFadeIn 0.2s ease;">
+            <button onclick="document.getElementById('adminPhotoModal').style.display='none'" style="position:absolute; top:12px; right:12px; background:#f1f5f9; border:none; width:36px; height:36px; border-radius:50%; cursor:pointer; font-size:1.25rem; color:#64748b; display:flex; align-items:center; justify-content:center;">&times;</button>
+            <h3 style="margin:0 0 16px; padding-right:28px; color:#0f172a; font-size:1.1rem; display:flex; align-items:center; justify-content:center; gap:8px;">
                 <i class="fas fa-id-badge" style="color:#2563eb;"></i> ${escapeHtml(studentName)}
             </h3>
-            <div style="width:260px; height:260px; margin:0 auto 18px; border-radius:14px; overflow:hidden; border:3px solid #2563eb; box-shadow:0 10px 25px rgba(37,99,235,0.2); background:#f8fafc; display:flex; align-items:center; justify-content:center;">
+            <div class="admin-modal-photo-frame">
                 <img src="${escapeHtml(activePhoto)}" alt="Student Photo" style="width:100%; height:100%; object-fit:cover; display:block;">
             </div>
             <div style="display:flex; justify-content:center; gap:10px; margin-top:10px; flex-wrap:wrap;">
@@ -1870,8 +1920,8 @@ window.viewAdminPaymentScreenshot = function (studentName, screenshotUrl, txId, 
     }
 
     modal.innerHTML = `
-        <div style="background:#ffffff; border-radius:18px; padding:24px; max-width:540px; width:100%; box-shadow:0 25px 50px -12px rgba(0,0,0,0.4); text-align:center; position:relative; animation: adminModalFadeIn 0.2s ease; max-height:90vh; overflow-y:auto;">
-            <button onclick="document.getElementById('adminScreenshotModal').style.display='none'" style="position:absolute; top:14px; right:14px; background:#f1f5f9; border:none; width:34px; height:34px; border-radius:50%; cursor:pointer; font-size:1.2rem; color:#64748b; display:flex; align-items:center; justify-content:center;">&times;</button>
+        <div style="background:#ffffff; border-radius:18px; padding:22px 16px; max-width:540px; width:100%; box-shadow:0 25px 50px -12px rgba(0,0,0,0.4); text-align:center; position:relative; animation: adminModalFadeIn 0.2s ease; max-height:92dvh; overflow-y:auto;">
+            <button onclick="document.getElementById('adminScreenshotModal').style.display='none'" style="position:absolute; top:12px; right:12px; background:#f1f5f9; border:none; width:36px; height:36px; border-radius:50%; cursor:pointer; font-size:1.25rem; color:#64748b; display:flex; align-items:center; justify-content:center;">&times;</button>
             <h3 style="margin:0 0 6px; color:#0f172a; font-size:1.2rem; display:flex; align-items:center; justify-content:center; gap:8px;">
                 <i class="fas fa-receipt" style="color:#2563eb;"></i> Payment Proof Screenshot
             </h3>

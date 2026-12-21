@@ -1,6 +1,6 @@
 "use strict";
 
-const { sbQuery, sbSelect, sbSelectAll, sbWriteSchemaSafe, assignRollNumbers } = require("./_supabase");
+const { sbQuery, sbSelect, sbSelectAll, sbWriteSchemaSafe, assignRollNumbers, cacheInvalidatePrefix } = require("./_supabase");
 const { sendStudentStatusEmail } = require("./_mailer");
 const { getProviderStatus, dispatchStudentAndParentAlert, runIncompleteClassCheck, normalizeIndianMobile } = require("./_messenger");
 const {
@@ -50,6 +50,68 @@ function extractRoute(req) {
   const fromQuery = String((req.query && req.query.route) || urlObj.searchParams.get("route") || "").trim();
   const route = fromQuery || urlObj.pathname.replace(/^\/api\/admin\/?/, "");
   return { route: route.replace(/^\/+|\/+$/g, ""), urlObj };
+}
+
+function formatAdminOverview(students, payments, lessons, notes) {
+  const verifiedRevenue = payments
+    .filter(p => p.status === "verified")
+    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  return {
+    totalStudents: students.length,
+    activeStudents: students.filter(s => s.status === "active" || s.status === "verified").length,
+    pendingPayments: payments.filter(p => p.status === "pending_verification").length,
+    paymentReview: students.filter(s => s.status === "payment_review" || s.status === "pending_payment").length,
+    totalRevenue: verifiedRevenue,
+    verifiedRevenue,
+    totalLessons: lessons.length,
+    totalNotes: notes.length
+  };
+}
+
+function formatAdminPayments(payments, rawStudents) {
+  const needsRoll = rawStudents.some(s => !s.roll_no);
+  const students = needsRoll ? assignRollNumbers(rawStudents) : rawStudents;
+  const sMap = new Map(students.map(s => [s.enrollment_id, s]));
+  return payments.map(p => {
+    const s = sMap.get(p.enrollment_id) || {};
+    return {
+      ...p,
+      photo: s.photo || null,
+      drive_photo_url: s.drive_photo_url || null,
+      full_name: s.full_name || "Enrolled Student",
+      mobile: s.mobile || "-",
+      student_class: s.student_class || "-",
+      school: s.school || "-",
+      city: s.city || "-"
+    };
+  });
+}
+
+function formatAdminStudents(rawStudents, payments) {
+  const needsRoll = rawStudents.some(s => !s.roll_no);
+  const students = needsRoll ? assignRollNumbers(rawStudents) : rawStudents;
+  const latestPaymentByEnrollment = new Map();
+  for (const pay of payments) {
+    if (pay && pay.enrollment_id && !latestPaymentByEnrollment.has(pay.enrollment_id)) {
+      latestPaymentByEnrollment.set(pay.enrollment_id, pay);
+    }
+  }
+  const nowMs = Date.now();
+  return students.map(s => {
+    const p = latestPaymentByEnrollment.get(s.enrollment_id);
+    const sessionExpiresMs = s.active_session_expires_at ? Date.parse(s.active_session_expires_at) : 0;
+    const sessionActive = Boolean(s.active_session_nonce && Number.isFinite(sessionExpiresMs) && sessionExpiresMs > nowMs);
+    const { active_session_nonce, ...safeStudent } = s;
+    return {
+      ...safeStudent,
+      session_active: sessionActive,
+      session_expires_at: s.active_session_expires_at || null,
+      payment_status: p ? p.status : (s.status === "active" ? "verified" : "unpaid"),
+      transaction_id: p ? p.transaction_id : null,
+      amount: p ? p.amount : null,
+      payment_id: p ? p.id : null
+    };
+  });
 }
 
 function isSafePathId(raw) {
@@ -112,9 +174,27 @@ module.exports = async function handler(req, res) {
     }
 
     // Refresh HttpOnly cookie on Bearer calls
-    if (route === "overview" && req.headers.authorization) {
+    if ((route === "overview" || route === "bootstrap") && req.headers.authorization) {
       const exp = Math.floor(Date.now() / 1000) + ADMIN_SESSION_TTL_SEC;
       res.setHeader("Set-Cookie", makeAdminCookie(req, exp));
+    }
+
+    // Combined Admin Dashboard Bootstrap (1 HTTP request, 4 single-pass queries instead of 11 full-table scans)
+    if (route === "bootstrap" && method === "GET") {
+      const [rawStudents, payments, lessons, notes] = await Promise.all([
+        sbSelectAll("students?order=id.desc&select=*"),
+        sbSelectAll("payments?order=id.desc&select=*"),
+        sbSelectAll("lessons?order=student_class.asc,position.asc,id.asc&select=*"),
+        sbSelectAll("study_notes?order=student_class.asc,id.desc&select=*")
+      ]);
+      const studentsWithRoll = rawStudents.some(s => !s.roll_no) ? assignRollNumbers(rawStudents) : rawStudents;
+      return res.status(200).json({
+        overview: formatAdminOverview(studentsWithRoll, payments, lessons, notes),
+        payments: formatAdminPayments(payments, studentsWithRoll),
+        students: formatAdminStudents(studentsWithRoll, payments),
+        lessons,
+        notes
+      });
     }
 
     if (route === "overview" && method === "GET") {
@@ -124,75 +204,30 @@ module.exports = async function handler(req, res) {
         sbSelectAll("lessons?select=id"),
         sbSelectAll("study_notes?select=id")
       ]);
-
-      const verifiedRevenue = payments
-        .filter(p => p.status === "verified")
-        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-
-      return res.status(200).json({
-        totalStudents: students.length,
-        activeStudents: students.filter(s => s.status === "active" || s.status === "verified").length,
-        pendingPayments: payments.filter(p => p.status === "pending_verification").length,
-        paymentReview: students.filter(s => s.status === "payment_review" || s.status === "pending_payment").length,
-        totalRevenue: verifiedRevenue,
-        verifiedRevenue,
-        totalLessons: lessons.length,
-        totalNotes: notes.length
-      });
+      return res.status(200).json(formatAdminOverview(students, payments, lessons, notes));
     }
 
     if (route === "payments" && method === "GET") {
       const [payments, rawStudents] = await Promise.all([
         sbSelectAll("payments?order=id.desc&select=*"),
-        sbSelectAll("students?select=*")
+        sbSelectAll("students?select=id,enrollment_id,full_name,mobile,student_class,school,city,photo,drive_photo_url,roll_no")
       ]);
-      const students = assignRollNumbers(rawStudents);
-      const sMap = new Map(students.map(s => [s.enrollment_id, s]));
-
-      const formatted = payments.map(p => {
-        const s = sMap.get(p.enrollment_id) || {};
-        return {
-          ...p,
-          photo: s.photo || null,
-          drive_photo_url: s.drive_photo_url || null,
-          full_name: s.full_name || "Enrolled Student",
-          mobile: s.mobile || "-",
-          student_class: s.student_class || "-",
-          school: s.school || "-",
-          city: s.city || "-"
-        };
-      });
-      return res.status(200).json({ payments: formatted });
+      return res.status(200).json({ payments: formatAdminPayments(payments, rawStudents) });
     }
 
     if (route === "students" && method === "GET") {
       const [rawStudents, payments] = await Promise.all([
         sbSelectAll("students?order=id.desc&select=*"),
-        sbSelectAll("payments?order=id.desc&select=*")
+        sbSelectAll("payments?order=id.desc&select=id,enrollment_id,status,transaction_id,amount")
       ]);
-      const students = assignRollNumbers(rawStudents);
-
-      const formatted = students.map(s => {
-        const p = payments.find(pay => pay.enrollment_id === s.enrollment_id);
-        const sessionExpiresMs = s.active_session_expires_at ? Date.parse(s.active_session_expires_at) : 0;
-        const sessionActive = Boolean(s.active_session_nonce && Number.isFinite(sessionExpiresMs) && sessionExpiresMs > Date.now());
-        const { active_session_nonce, ...safeStudent } = s;
-        return {
-          ...safeStudent,
-          session_active: sessionActive,
-          session_expires_at: s.active_session_expires_at || null,
-          payment_status: p ? p.status : (s.status === "active" ? "verified" : "unpaid"),
-          transaction_id: p ? p.transaction_id : null,
-          amount: p ? p.amount : null,
-          payment_id: p ? p.id : null
-        };
-      });
-      return res.status(200).json({ students: formatted });
+      return res.status(200).json({ students: formatAdminStudents(rawStudents, payments) });
     }
 
     if (route === "export" && method === "GET") {
-      const rawStudents = await sbSelectAll("students?order=id.asc&select=*");
-      const students = assignRollNumbers(rawStudents);
+      const rawStudents = await sbSelectAll(
+        "students?order=id.asc&select=id,enrollment_id,full_name,student_class,school_type,city,school,mobile,parent_mobile,email,status,roll_no,created_at"
+      );
+      const students = rawStudents.some(s => !s.roll_no) ? assignRollNumbers(rawStudents) : rawStudents;
       const headers = ["Enrollment ID", "Roll No", "Full Name", "Class", "School Type", "District/City", "School", "Mobile", "Parent Mobile", "Email", "Status", "Created At"];
       const rows = [headers.join(",")];
       for (const s of students) {
@@ -232,7 +267,7 @@ module.exports = async function handler(req, res) {
       if (!Number.isInteger(paymentId) || paymentId < 1) {
         return res.status(400).json({ error: "Invalid payment ID." });
       }
-      const payments = await sbSelect(`payments?id=eq.${paymentId}&limit=1&select=*`);
+      const payments = await sbSelect(`payments?id=eq.${paymentId}&limit=1&select=id,enrollment_id,status`);
       if (!payments.length) return res.status(404).json({ error: "Payment record not found." });
       const p = payments[0];
       if (String(p.status || "").toLowerCase() !== "pending_verification") {
@@ -252,7 +287,7 @@ module.exports = async function handler(req, res) {
         return res.status(409).json({ error: `Payment #${paymentId} was already processed.` });
       }
 
-      const stuPatch = await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}`, {
+      const stuPatch = await sbQuery(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}&select=full_name,email,mobile,student_class`, {
         method: "PATCH",
         headers: { Prefer: "return=representation" },
         body: JSON.stringify({ status: "active" })
@@ -266,14 +301,17 @@ module.exports = async function handler(req, res) {
       }
 
       let studentNotified = false;
-      const sList = await sbSelect(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}&select=full_name,email,mobile,student_class`).catch(() => []);
-      if (sList[0] && sList[0].email) {
+      const updatedStudents = await stuPatch.json().catch(() => []);
+      const stu = Array.isArray(updatedStudents) && updatedStudents[0]
+        ? updatedStudents[0]
+        : (await sbSelect(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}&select=full_name,email,mobile,student_class`).catch(() => []))[0];
+      if (stu && stu.email) {
         const mailRes = await sendStudentStatusEmail({
-          toEmail: sList[0].email,
-          studentName: sList[0].full_name,
+          toEmail: stu.email,
+          studentName: stu.full_name,
           enrollmentId: p.enrollment_id,
-          studentClass: sList[0].student_class,
-          mobile: sList[0].mobile,
+          studentClass: stu.student_class,
+          mobile: stu.mobile,
           approved: true
         }).catch(() => ({ sent: false }));
         studentNotified = Boolean(mailRes && mailRes.sent);
@@ -289,7 +327,7 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: "Invalid payment ID." });
       }
       const reason = clean(body.reason || "Payment could not be verified.", 300);
-      const payments = await sbSelect(`payments?id=eq.${paymentId}&limit=1&select=*`);
+      const payments = await sbSelect(`payments?id=eq.${paymentId}&limit=1&select=id,enrollment_id,status`);
       if (!payments.length) return res.status(404).json({ error: "Payment record not found." });
       const p = payments[0];
       if (String(p.status || "").toLowerCase() !== "pending_verification") {
@@ -324,14 +362,16 @@ module.exports = async function handler(req, res) {
       }
 
       let studentNotified = false;
-      const sList = await sbSelect(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}&select=full_name,email,mobile,student_class`).catch(() => []);
-      if (sList[0] && sList[0].email) {
+      const stu = Array.isArray(stWr.data) && stWr.data[0]
+        ? stWr.data[0]
+        : (await sbSelect(`students?enrollment_id=eq.${encodeURIComponent(p.enrollment_id)}&select=full_name,email,mobile,student_class`).catch(() => []))[0];
+      if (stu && stu.email) {
         const mailRes = await sendStudentStatusEmail({
-          toEmail: sList[0].email,
-          studentName: sList[0].full_name,
+          toEmail: stu.email,
+          studentName: stu.full_name,
           enrollmentId: p.enrollment_id,
-          studentClass: sList[0].student_class,
-          mobile: sList[0].mobile,
+          studentClass: stu.student_class,
+          mobile: stu.mobile,
           approved: false,
           reason
         }).catch(() => ({ sent: false }));
@@ -406,15 +446,23 @@ module.exports = async function handler(req, res) {
       const enrollmentId = found[0].enrollment_id;
       const eEnc = encodeURIComponent(enrollmentId);
 
-      await sbQuery(`class_alert_logs?enrollment_id=eq.${eEnc}`, { method: "DELETE" }).catch(() => null);
-      for (const tbl of ["payments", "lesson_progress", "quiz_results"]) {
-        const dr = await sbQuery(`${tbl}?enrollment_id=eq.${eEnc}`, { method: "DELETE" });
-        if (!dr.ok) return res.status(500).json({ error: `Failed deleting student records (${tbl}).` });
-      }
-      const stDel = await sbQuery(`students?enrollment_id=eq.${eEnc}`, {
+      // Rely on ON DELETE CASCADE in Postgres for 1 round-trip delete; fall back cleanly only if FKs lack cascade
+      let stDel = await sbQuery(`students?enrollment_id=eq.${eEnc}`, {
         method: "DELETE",
         headers: { Prefer: "return=representation" }
       });
+      if (!stDel.ok) {
+        await Promise.all([
+          sbQuery(`class_alert_logs?enrollment_id=eq.${eEnc}`, { method: "DELETE" }).catch(() => null),
+          sbQuery(`payments?enrollment_id=eq.${eEnc}`, { method: "DELETE" }).catch(() => null),
+          sbQuery(`lesson_progress?enrollment_id=eq.${eEnc}`, { method: "DELETE" }).catch(() => null),
+          sbQuery(`quiz_results?enrollment_id=eq.${eEnc}`, { method: "DELETE" }).catch(() => null)
+        ]);
+        stDel = await sbQuery(`students?enrollment_id=eq.${eEnc}`, {
+          method: "DELETE",
+          headers: { Prefer: "return=representation" }
+        });
+      }
       if (!stDel.ok) return res.status(500).json({ error: "Failed deleting student record." });
       const deletedRows = await stDel.json().catch(() => null);
       if (Array.isArray(deletedRows) && deletedRows.length === 0) {
@@ -451,6 +499,7 @@ module.exports = async function handler(req, res) {
         duration_minutes
       });
       if (!wr.ok) return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to publish lesson." });
+      cacheInvalidatePrefix("portal:");
       return res.status(201).json({ success: true });
     }
 
@@ -458,17 +507,26 @@ module.exports = async function handler(req, res) {
     if (matchDelLesson && method === "DELETE") {
       const id = Number(matchDelLesson[1]);
       if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: "Invalid lesson ID." });
-      await sbQuery(`class_alert_logs?lesson_id=eq.${id}`, { method: "DELETE" }).catch(() => null);
-      await sbQuery(`lesson_progress?lesson_id=eq.${id}`, { method: "DELETE" }).catch(() => null);
-      const r = await sbQuery(`lessons?id=eq.${id}`, {
+      let r = await sbQuery(`lessons?id=eq.${id}`, {
         method: "DELETE",
         headers: { Prefer: "return=representation" }
       });
+      if (!r.ok) {
+        await Promise.all([
+          sbQuery(`class_alert_logs?lesson_id=eq.${id}`, { method: "DELETE" }).catch(() => null),
+          sbQuery(`lesson_progress?lesson_id=eq.${id}`, { method: "DELETE" }).catch(() => null)
+        ]);
+        r = await sbQuery(`lessons?id=eq.${id}`, {
+          method: "DELETE",
+          headers: { Prefer: "return=representation" }
+        });
+      }
       if (!r.ok) return res.status(400).json({ error: "Failed to delete lesson." });
       const deleted = await r.json().catch(() => null);
       if (Array.isArray(deleted) && deleted.length === 0) {
         return res.status(404).json({ error: "Lesson not found." });
       }
+      cacheInvalidatePrefix("portal:");
       return res.status(200).json({ success: true });
     }
 
@@ -486,6 +544,7 @@ module.exports = async function handler(req, res) {
 
       const wr = await sbWriteSchemaSafe("study_notes", "POST", { student_class, subject, title, file_url, content });
       if (!wr.ok) return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to publish note." });
+      cacheInvalidatePrefix("portal:");
       return res.status(201).json({ success: true });
     }
 
@@ -502,6 +561,7 @@ module.exports = async function handler(req, res) {
       if (Array.isArray(deleted) && deleted.length === 0) {
         return res.status(404).json({ error: "Note not found." });
       }
+      cacheInvalidatePrefix("portal:");
       return res.status(200).json({ success: true });
     }
 
@@ -517,6 +577,7 @@ module.exports = async function handler(req, res) {
       if (!title || !message) return res.status(400).json({ error: "Notice title and message are required." });
       const wr = await sbWriteSchemaSafe("announcements", "POST", { title, message, type, is_active: true });
       if (!wr.ok) return res.status(400).json({ error: (wr.error && wr.error.message) || "Failed to publish announcement." });
+      cacheInvalidatePrefix("portal:");
       return res.status(201).json({ success: true });
     }
 
@@ -533,6 +594,7 @@ module.exports = async function handler(req, res) {
       if (Array.isArray(deleted) && deleted.length === 0) {
         return res.status(404).json({ error: "Announcement not found." });
       }
+      cacheInvalidatePrefix("portal:");
       return res.status(200).json({ success: true });
     }
 

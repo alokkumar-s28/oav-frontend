@@ -356,22 +356,31 @@ function validateImagePayload(dataUrl, maxBytes = 5 * 1024 * 1024) {
   }
   const declared = match[1].toLowerCase() === "jpg" ? "jpeg" : match[1].toLowerCase();
   const cleanB64 = match[2].replace(/\s+/g, "");
-  let buf;
-  try {
-    buf = Buffer.from(cleanB64, "base64");
-  } catch {
+  if (!cleanB64 || cleanB64.length % 4 === 1) {
     return { valid: false, error: "Invalid base64 image payload." };
   }
-  if (!buf || buf.length < 16) {
+  const padChars = cleanB64.endsWith("==") ? 2 : (cleanB64.endsWith("=") ? 1 : 0);
+  const byteLen = Math.floor((cleanB64.length * 3) / 4) - padChars;
+  if (byteLen < 16) {
     return { valid: false, error: "Uploaded image is empty or corrupted." };
   }
-  if (buf.length > maxBytes) {
+  if (byteLen > maxBytes) {
     return { valid: false, error: "Image exceeds the 5 MB maximum upload size." };
   }
 
-  const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
-  const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
-  const isWebp = buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP";
+  let head;
+  try {
+    head = Buffer.from(cleanB64.slice(0, 48), "base64");
+  } catch {
+    return { valid: false, error: "Invalid base64 image payload." };
+  }
+  if (!head || head.length < 12) {
+    return { valid: false, error: "Uploaded image is empty or corrupted." };
+  }
+
+  const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  const isPng = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+  const isWebp = head.length >= 12 && head.toString("ascii", 0, 4) === "RIFF" && head.toString("ascii", 8, 12) === "WEBP";
 
   if ((declared === "jpeg" && !isJpeg) || (declared === "png" && !isPng) || (declared === "webp" && !isWebp)) {
     return { valid: false, error: "Image binary signature does not match the declared file type." };
@@ -383,7 +392,7 @@ function validateImagePayload(dataUrl, maxBytes = 5 * 1024 * 1024) {
     ext: declared === "jpeg" ? "jpg" : declared,
     base64: cleanB64,
     dataUrl: `data:image/${declared};base64,${cleanB64}`,
-    bytes: buf.length
+    bytes: byteLen
   };
 }
 

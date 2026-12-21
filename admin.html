@@ -48,17 +48,286 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preload" as="script" href="admin.js?v=7.6">
     <link
         href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="OAV3.CSS?v=8.4">
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style"
+        onload="this.onload=null;this.rel='stylesheet'">
+    <noscript>
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    </noscript>
+    <link rel="stylesheet" href="OAV3.CSS?v=8.5">
     <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            max-width: 100%;
+            overflow-x: clip;
+        }
+
         body {
             background: #f1f5f9;
             color: #0f172a;
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             min-height: 100vh;
+        }
+
+        code {
+            overflow-wrap: anywhere;
+        }
+
+        .admin-brand-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+
+        .admin-brand-text {
+            min-width: 0;
+        }
+
+        .admin-brand-logo {
+            height: 48px;
+            width: auto;
+            border-radius: 8px;
+            filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.25));
+            display: block;
+            flex-shrink: 0;
+        }
+
+        .admin-brand-title {
+            color: #ffffff;
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.18rem;
+            letter-spacing: 0.6px;
+            display: block;
+            line-height: 1.15;
+        }
+
+        .admin-brand-subtitle {
+            color: #fde047;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 1.4px;
+            display: block;
+            line-height: 1.25;
+        }
+
+        .admin-nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .admin-nav-home {
+            color: #cbd5e1;
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+        .auth-bar-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .admin-panel-box {
+            background: #f8fafc;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 28px;
+        }
+
+        .admin-section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .admin-quick-visit-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .admin-drive-card {
+            background: #ffffff;
+            border-radius: 14px;
+            border: 1px solid #e2e8f0;
+            padding: 24px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+            max-width: 760px;
+            width: 100%;
+        }
+
+        .admin-drive-banner {
+            padding: 14px 18px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-size: 0.92rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fde68a;
+        }
+
+        .admin-drive-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .admin-drive-security-note {
+            background: #eff6ff;
+            border-radius: 10px;
+            border: 1px solid #bfdbfe;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            font-size: 0.85rem;
+            color: #1e40af;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .admin-drive-setup-box {
+            background: #f8fafc;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+            padding: 18px;
+            margin-top: 24px;
+        }
+
+        .admin-alert-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-bottom: 16px;
+        }
+
+        .admin-alert-header-copy {
+            min-width: 220px;
+            flex: 1 1 280px;
+        }
+
+        .admin-alert-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            width: auto;
+        }
+
+        .admin-alert-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .admin-alert-table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 680px;
+        }
+
+        .admin-announcement-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 14px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 14px 16px;
+        }
+
+        .admin-modal-photo-frame {
+            width: 240px;
+            height: 240px;
+            max-width: 100%;
+            margin: 0 auto 14px;
+            border-radius: 14px;
+            overflow: hidden;
+            border: 3px solid #e2e8f0;
+            background: #f8fafc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .admin-video-modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100dvh;
+            padding: 16px;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 999999;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+
+        .admin-video-modal-card {
+            background: #0f172a;
+            width: 100%;
+            max-width: 850px;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.6);
+            max-height: 92dvh;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .admin-modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 16px 20px;
+            background: #1e293b;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .admin-modal-footer {
+            padding: 14px 20px;
+            background: #1e293b;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
         }
 
         .admin-nav {
@@ -83,9 +352,17 @@
         }
 
         .admin-container {
+            width: 100%;
+            min-width: 0;
             max-width: 1240px;
             margin: 32px auto;
             padding: 0 20px;
+        }
+
+        #adminDashboardContent,
+        .workspace-card {
+            width: 100%;
+            min-width: 0;
         }
 
         .auth-bar {
@@ -450,90 +727,6 @@
             gap: 4px;
         }
 
-        @media (max-width: 992px) {
-            .metrics-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 16px;
-            }
-
-            .admin-container {
-                padding: 0 16px;
-                margin: 20px auto;
-            }
-        }
-
-        @media (max-width: 768px) {
-            .auth-bar {
-                padding: 16px;
-                gap: 12px;
-            }
-
-            .auth-input-group {
-                min-width: 100%;
-                flex-wrap: wrap;
-            }
-
-            .auth-input-group input {
-                min-width: 100%;
-            }
-
-            .auth-input-group button {
-                width: 100%;
-                justify-content: center;
-            }
-
-            .nav-tabs {
-                overflow-x: auto;
-                -webkit-overflow-scrolling: touch;
-                flex-wrap: nowrap;
-                padding-bottom: 6px;
-            }
-
-            .tab-btn {
-                white-space: nowrap;
-                padding: 10px 14px;
-                font-size: 0.9rem;
-            }
-
-            .filter-toolbar {
-                flex-direction: column;
-                align-items: stretch;
-            }
-
-            .filter-controls {
-                flex-direction: column;
-            }
-
-            .search-box {
-                min-width: 100%;
-            }
-
-            .workspace-card {
-                padding: 18px 14px;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .metrics-grid {
-                grid-template-columns: 1fr;
-                gap: 12px;
-            }
-
-            .metric-card {
-                padding: 16px;
-            }
-
-            .metric-card strong {
-                font-size: 1.8rem;
-            }
-
-            th,
-            td {
-                padding: 10px 8px;
-                font-size: 0.85rem;
-            }
-        }
-
         /* Live Study Rooms Inspector Bar */
         .admin-study-preview-bar {
             background: #ffffff;
@@ -663,30 +856,610 @@
             font-size: 0.88rem;
         }
 
-        @media (max-width: 768px) {
+        @media (max-width: 992px) {
+            .metrics-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 14px;
+            }
 
-            .admin-form-grid-3,
-            .admin-form-grid-2 {
-                grid-template-columns: 1fr;
+            .admin-container {
+                padding: 0 16px;
+                margin: 20px auto;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .admin-nav {
+                padding: 10px 0;
+            }
+
+            .admin-nav-container {
+                flex-wrap: nowrap;
+                gap: 8px;
+                padding: 0 12px;
+            }
+
+            .admin-brand-group {
+                gap: 9px;
+                flex: 1 1 auto;
+            }
+
+            .admin-brand-logo {
+                height: 38px;
+            }
+
+            .admin-brand-title {
+                font-size: 1rem;
+                letter-spacing: 0.4px;
+                white-space: nowrap;
+            }
+
+            .admin-brand-subtitle {
+                font-size: 0.6rem;
+                letter-spacing: 0.55px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            #adminHeaderStudyLinks {
+                display: none !important;
+            }
+
+            .admin-nav-actions {
+                flex-wrap: nowrap;
+                flex-shrink: 0;
+                gap: 6px;
+            }
+
+            .admin-nav-home {
+                font-size: 0.82rem;
+                padding: 7px 10px;
+                border-radius: 8px;
+                background: rgba(255, 255, 255, 0.12);
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                min-height: 36px;
+            }
+
+            #adminLockBtn {
+                padding: 7px 11px !important;
+                font-size: 0.8rem !important;
+                min-height: 36px;
+                white-space: nowrap;
+                gap: 5px;
+            }
+
+            .admin-container {
+                padding: 0 12px;
+                margin: 14px auto 28px;
+            }
+
+            #adminLoginGate {
+                padding: 24px 16px !important;
+                margin: 18px auto !important;
+                border-radius: 18px !important;
+                max-width: 100% !important;
+            }
+
+            .admin-container input,
+            .admin-container select,
+            .admin-container textarea {
+                font-size: 16px !important;
+            }
+
+            .auth-bar {
+                padding: 12px;
+                gap: 10px;
+                border-radius: 14px;
+                margin-bottom: 16px;
+                justify-content: stretch !important;
+            }
+
+            .auth-input-group {
+                min-width: 0;
+                width: 100%;
+                flex-wrap: wrap;
+            }
+
+            .auth-input-group input,
+            .auth-input-group button {
+                width: 100%;
+                justify-content: center;
+            }
+
+            .auth-bar-actions {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+                width: 100%;
+            }
+
+            .auth-bar-actions .btn-admin {
+                width: 100%;
+                justify-content: center;
+                padding: 11px 10px;
+                font-size: 0.86rem;
+                min-height: 44px;
+            }
+
+            #statusMessage {
+                font-size: 0.86rem;
+                margin-bottom: 12px !important;
+                min-height: 0 !important;
+            }
+
+            .admin-study-preview-bar {
+                padding: 14px;
+                gap: 12px;
+                border-radius: 14px;
+                margin-bottom: 16px;
+            }
+
+            .admin-study-preview-title {
+                align-items: flex-start;
+                gap: 10px;
+            }
+
+            .admin-study-links {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+                width: 100%;
+            }
+
+            .admin-study-btn {
+                width: 100%;
+                justify-content: center;
+                padding: 10px 8px;
+                font-size: 0.82rem;
+                min-height: 42px;
+                text-align: center;
+            }
+
+            .admin-study-btn:nth-child(5) {
+                grid-column: 1 / -1;
+            }
+
+            .metrics-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+                margin-bottom: 16px;
+            }
+
+            .metric-card {
+                padding: 14px;
+                border-radius: 14px;
+            }
+
+            .metric-card span {
+                font-size: 0.7rem;
+                margin-bottom: 4px;
+            }
+
+            .metric-card strong {
+                font-size: 1.7rem;
+            }
+
+            .workspace-card {
+                padding: 14px 12px;
+                border-radius: 14px;
+            }
+
+            .nav-tabs {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                scroll-snap-type: x proximity;
+                scrollbar-width: none;
+                gap: 7px;
+                padding: 2px 2px 10px;
+                margin-bottom: 14px;
+            }
+
+            .nav-tabs::-webkit-scrollbar {
+                display: none;
+            }
+
+            .tab-btn {
+                scroll-snap-align: center;
+                padding: 9px 13px;
+                font-size: 0.84rem;
+                min-height: 40px;
+            }
+
+            .filter-toolbar {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+                margin-bottom: 14px;
+            }
+
+            .filter-controls {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+                width: 100%;
+            }
+
+            .filter-select {
+                width: 100%;
+                min-width: 0;
+                min-height: 42px;
+                padding: 9px 10px;
+            }
+
+            #photoFilter {
+                grid-column: 1 / -1;
             }
 
             .search-box {
                 min-width: 0;
                 width: 100%;
-                box-sizing: border-box;
+                min-height: 42px;
+                padding: 10px 12px;
             }
 
-            .workspace-card {
-                padding: 18px 14px;
+            .admin-form-grid-3,
+            .admin-form-grid-2 {
+                grid-template-columns: 1fr;
+                gap: 12px;
+                margin-bottom: 12px;
             }
 
-            #adminLoginGate {
-                padding: 26px 18px !important;
-                margin: 20px auto !important;
+            .admin-panel-box {
+                padding: 16px 14px;
+                margin-bottom: 18px;
+                border-radius: 12px;
             }
 
-            .admin-study-preview-bar {
-                padding: 14px !important;
+            .admin-section-header {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+            }
+
+            .admin-quick-visit-wrap {
+                width: 100%;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 6px;
+            }
+
+            .admin-quick-visit-wrap select {
+                width: 100%;
+            }
+
+            .admin-submit-btn {
+                width: 100%;
+                justify-content: center;
+                min-height: 44px;
+            }
+
+            .admin-table-summary-bar {
+                padding: 12px !important;
+                gap: 8px !important;
+                flex-direction: column;
+                align-items: flex-start !important;
+            }
+
+            .admin-announcement-item {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+                padding: 12px;
+            }
+
+            .admin-announcement-item button[data-delete-announcement] {
+                width: 100%;
+                justify-content: center;
+                min-height: 40px;
+                padding: 8px 12px !important;
+                font-size: 0.84rem !important;
+            }
+
+            .admin-drive-card {
+                padding: 16px 14px;
+                border-radius: 12px;
+            }
+
+            .admin-drive-banner,
+            .admin-drive-security-note,
+            .admin-drive-setup-box {
+                padding: 12px;
+            }
+
+            .admin-drive-actions {
+                flex-direction: column;
+                width: 100%;
+            }
+
+            .admin-drive-actions .admin-flex-input {
+                flex: 1 1 auto;
+                width: 100%;
+            }
+
+            .admin-drive-actions .btn-admin {
+                width: 100%;
+                justify-content: center;
+                min-height: 44px;
+            }
+
+            .admin-alert-header {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 12px;
+            }
+
+            .admin-alert-header-copy {
+                min-width: 0;
+                flex: 1 1 auto;
+            }
+
+            .admin-alert-controls {
+                width: 100%;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+            }
+
+            #alertHoursFilter {
+                grid-column: 1 / -1;
+                width: 100%;
+                min-height: 42px;
+            }
+
+            #refreshAlertsBtn,
+            #runAlertsCheckBtn {
+                width: 100%;
+                justify-content: center;
+                min-height: 42px;
+                padding: 9px 10px !important;
+                font-size: 0.84rem !important;
+            }
+
+            .admin-alert-stats-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+                margin-bottom: 16px;
+            }
+
+            /* Convert all 6 admin tables into clean stacked mobile cards */
+            .mobile-card-table {
+                overflow-x: visible !important;
+                border: none !important;
+                background: transparent !important;
+                border-radius: 0 !important;
+            }
+
+            .mobile-card-table table,
+            .mobile-card-table tbody,
+            .mobile-card-table tr,
+            .mobile-card-table td {
+                display: block;
+                width: 100% !important;
+                min-width: 0 !important;
+            }
+
+            .mobile-card-table thead {
+                display: none;
+            }
+
+            .mobile-card-table tbody tr {
+                display: flex;
+                flex-direction: column;
+                background: #ffffff;
+                border: 1.5px solid #e2e8f0;
+                border-radius: 14px;
+                padding: 12px 14px;
+                margin-bottom: 12px;
+                box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+            }
+
+            .mobile-card-table tbody tr:last-child {
+                margin-bottom: 0;
+            }
+
+            .mobile-card-table tbody tr:hover td {
+                background: transparent;
+            }
+
+            .mobile-card-table tbody tr:has(> td[colspan]) {
+                background: #f8fafc;
+                border-style: dashed;
+                box-shadow: none;
+            }
+
+            .mobile-card-table tbody td {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 8px 0 !important;
+                border-bottom: 1px solid #f1f5f9;
+                text-align: right !important;
+                font-size: 0.85rem;
+                overflow-wrap: anywhere;
+                word-break: break-word;
+            }
+
+            .mobile-card-table tbody td>* {
+                min-width: 0;
+                max-width: 100%;
+            }
+
+            .mobile-card-table tbody td:last-child {
+                border-bottom: none;
+                padding-bottom: 2px !important;
+            }
+
+            .mobile-card-table tbody td::before {
+                content: attr(data-label);
+                font-size: 0.7rem;
+                font-weight: 800;
+                text-transform: uppercase;
+                letter-spacing: 0.04em;
+                color: #64748b;
+                text-align: left;
+                flex: 0 0 36%;
+                max-width: 125px;
+                padding-top: 2px;
+                line-height: 1.3;
+            }
+
+            .mobile-card-table tbody td:not([data-label])::before,
+            .mobile-card-table tbody td[data-label=""]::before {
+                display: none;
+                content: none;
+            }
+
+            .mobile-card-table tbody td[data-card-head="true"] {
+                order: -1;
+                display: block;
+                text-align: left !important;
+                padding: 0 0 10px !important;
+                margin-bottom: 2px;
+                border-bottom: 1.5px solid #e2e8f0;
+            }
+
+            .mobile-card-table tbody td[data-card-head="true"]::before {
+                display: none;
+                content: none;
+            }
+
+            .mobile-card-table tbody td[data-card-actions="true"] {
+                order: 10;
+                display: block;
+                text-align: left !important;
+                padding: 10px 0 2px !important;
+                border-bottom: none;
+            }
+
+            .mobile-card-table tbody td[data-card-actions="true"]::before {
+                display: none;
+                content: none;
+            }
+
+            .mobile-card-table tbody td[data-card-actions="true"] .action-btn-group {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                width: 100%;
+            }
+
+            .mobile-card-table tbody td[data-card-actions="true"] .btn-admin,
+            .mobile-card-table tbody td[data-card-actions="true"] button,
+            .mobile-card-table tbody td[data-card-actions="true"] a.btn-admin {
+                min-height: 40px;
+                flex: 1 1 auto;
+                justify-content: center;
+                text-align: center;
+            }
+
+            .mobile-card-table tbody td[colspan] {
+                display: block;
+                text-align: center !important;
+                border-bottom: none;
+                padding: 16px 8px !important;
+            }
+
+            .mobile-card-table tbody td[colspan]::before {
+                display: none;
+                content: none;
+            }
+
+            .admin-video-modal-overlay {
+                padding: 10px;
+            }
+
+            .admin-video-modal-card {
+                border-radius: 14px;
+            }
+
+            .admin-modal-header {
+                padding: 12px 14px;
+            }
+
+            #adminModalTitle {
+                font-size: 0.92rem !important;
+                overflow-wrap: anywhere;
+            }
+
+            .admin-modal-footer {
+                padding: 12px 14px;
+                flex-direction: column;
+                align-items: stretch;
+                text-align: center;
+            }
+
+            #adminFullscreenBtn {
+                width: 100%;
+                justify-content: center;
+                min-height: 42px;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .metrics-grid .metric-card:nth-child(5) {
+                grid-column: 1 / -1;
+            }
+        }
+
+        @media (max-width: 560px) {
+            .photo-gallery-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .photo-card-img-wrap {
+                height: 142px;
+            }
+
+            .photo-card-body {
+                padding: 10px 8px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .lock-btn-text-extra {
+                display: none;
+            }
+
+            .admin-modal-photo-frame {
+                width: min(240px, 74vw);
+                height: min(240px, 74vw);
+            }
+        }
+
+        @media (max-width: 380px) {
+            .admin-brand-logo {
+                height: 34px;
+            }
+
+            .admin-brand-title {
+                font-size: 0.92rem;
+            }
+
+            .admin-brand-subtitle {
+                font-size: 0.54rem;
+                letter-spacing: 0.3px;
+            }
+
+            .filter-controls {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 340px) {
+            .photo-gallery-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .photo-card-img-wrap {
+                height: 185px;
+            }
+
+            .admin-alert-controls {
+                grid-template-columns: 1fr;
             }
         }
     </style>
@@ -695,21 +1468,20 @@
 <body>
     <header class="admin-nav">
         <div class="container admin-nav-container">
-            <div style="display:flex; align-items:center; gap:12px;">
-                <a href="index.html?home=1" style="text-decoration:none;">
-                    <img src="OAV LOGO.png?v=5.1" alt="OAV Mantra Logo" height="48"
-                        style="height:48px; width:auto; border-radius:8px; filter:drop-shadow(0 2px 6px rgba(245,158,11,0.25));">
+            <div class="admin-brand-group">
+                <a href="index.html?home=1" style="text-decoration:none; flex-shrink:0;">
+                    <picture style="display:contents">
+                        <source srcset="OAV%20LOGO.webp?v=5.2" type="image/webp">
+                        <img src="OAV LOGO.png?v=5.2" alt="OAV Mantra Logo" width="48" height="48" decoding="async"
+                            fetchpriority="high" class="admin-brand-logo">
+                    </picture>
                 </a>
-                <div>
-                    <strong
-                        style="color:#ffffff; font-family:'Outfit', sans-serif; font-size:1.18rem; letter-spacing:0.6px;">OAV
-                        MANTRA</strong>
-                    <span
-                        style="color:#fde047; font-size:0.72rem; font-weight:700; letter-spacing:1.4px; display:block;">ADMINISTRATOR
-                        CONTROL PANEL</span>
+                <div class="admin-brand-text">
+                    <strong class="admin-brand-title">OAV MANTRA</strong>
+                    <span class="admin-brand-subtitle">ADMINISTRATOR CONTROL PANEL</span>
                 </div>
             </div>
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div class="admin-nav-actions">
                 <div id="adminHeaderStudyLinks"
                     style="display:none; align-items:center; gap:6px; flex-wrap:wrap; background:rgba(255,255,255,0.08); padding:5px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.12);">
                     <span style="color:#93c5fd; font-size:0.8rem; font-weight:700;"><i class="fas fa-eye"></i> Study
@@ -730,13 +1502,13 @@
                         style="color:#ffffff; text-decoration:none; font-size:0.8rem; font-weight:700; padding:2px 6px; border-radius:4px; background:rgba(255,255,255,0.12);"
                         title="Check Class X Study Page">X</a>
                 </div>
-                <a href="index.html?home=1" style="color:#cbd5e1; text-decoration:none; font-size:0.9rem; font-weight:600;">
+                <a href="index.html?home=1" class="admin-nav-home">
                     <i class="fas fa-home"></i> Home
                 </a>
                 <button id="adminLockBtn" class="btn-admin"
                     style="display:none; background:#dc2626; color:#ffffff; padding:6px 14px; font-size:0.85rem; border-radius:8px; border:none; cursor:pointer;"
                     title="Lock Admin Console">
-                    <i class="fas fa-lock"></i> Lock Console
+                    <i class="fas fa-lock"></i> <span>Lock<span class="lock-btn-text-extra"> Console</span></span>
                 </button>
             </div>
         </div>
@@ -805,7 +1577,7 @@
                     </button>
                 </div>
 
-                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <div class="auth-bar-actions">
                     <button class="btn-admin btn-admin-secondary" id="refreshBtn">
                         <i class="fas fa-sync-alt"></i> Refresh Data
                     </button>
@@ -943,15 +1715,14 @@
                 </div>
 
                 <!-- Data Table Container (For Payments & Students) -->
-                <div id="tableContent" class="table-responsive">
+                <div id="tableContent" class="table-responsive mobile-card-table">
                     <p style="color:#64748b; padding:20px 0;">Enter your administrator token above and click "Unlock" to
                         view records.</p>
                 </div>
 
                 <!-- Video & Live Classes Section -->
                 <div id="lessonsSection" style="display:none; padding:10px 0;">
-                    <div
-                        style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:12px; padding:24px; margin-bottom:28px;">
+                    <div class="admin-panel-box">
                         <h3 style="margin-top:0; color:#1e3a8a; display:flex; align-items:center; gap:8px;">
                             <i class="fas fa-plus-circle" style="color:#2563eb;"></i> Add Video Lesson or Live Stream
                         </h3>
@@ -1042,16 +1813,16 @@
                                     placeholder="Brief summary of topics or live meeting instructions..."></textarea>
                             </div>
 
-                            <button type="submit" class="btn-admin btn-admin-primary" id="saveLessonBtn">
+                            <button type="submit" class="btn-admin btn-admin-primary admin-submit-btn"
+                                id="saveLessonBtn">
                                 <i class="fas fa-upload"></i> Publish Video / Live Class
                             </button>
                         </form>
                     </div>
 
-                    <div
-                        style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+                    <div class="admin-section-header">
                         <h3 style="color:#1e3a8a; margin:0;">Published Classes & Videos</h3>
-                        <div style="display:flex; align-items:center; gap:8px;">
+                        <div class="admin-quick-visit-wrap">
                             <span style="font-size:0.84rem; font-weight:700; color:#475569;"><i
                                     class="fas fa-external-link-alt" style="color:#2563eb;"></i> Check Study
                                 Page:</span>
@@ -1067,15 +1838,14 @@
                             </select>
                         </div>
                     </div>
-                    <div id="lessonsTableContent" class="table-responsive">
+                    <div id="lessonsTableContent" class="table-responsive mobile-card-table">
                         <p style="color:#64748b;">Loading video catalog...</p>
                     </div>
                 </div>
 
                 <!-- Notes & Study Materials Section -->
                 <div id="notesSection" style="display:none; padding:10px 0;">
-                    <div
-                        style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:12px; padding:24px; margin-bottom:28px;">
+                    <div class="admin-panel-box">
                         <h3 style="margin-top:0; color:#1e3a8a; display:flex; align-items:center; gap:8px;">
                             <i class="fas fa-file-pdf" style="color:#ef4444;"></i> Provide Notes & Study Materials
                         </h3>
@@ -1142,16 +1912,15 @@
                                     placeholder="Enter key formulas, important board questions, or study pointers for students..."></textarea>
                             </div>
 
-                            <button type="submit" class="btn-admin btn-admin-primary" id="saveNoteBtn">
+                            <button type="submit" class="btn-admin btn-admin-primary admin-submit-btn" id="saveNoteBtn">
                                 <i class="fas fa-plus-circle"></i> Publish Study Note
                             </button>
                         </form>
                     </div>
 
-                    <div
-                        style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+                    <div class="admin-section-header">
                         <h3 style="color:#1e3a8a; margin:0;">Published Study Materials</h3>
-                        <div style="display:flex; align-items:center; gap:8px;">
+                        <div class="admin-quick-visit-wrap">
                             <span style="font-size:0.84rem; font-weight:700; color:#475569;"><i
                                     class="fas fa-external-link-alt" style="color:#2563eb;"></i> Check Study
                                 Page:</span>
@@ -1167,7 +1936,7 @@
                             </select>
                         </div>
                     </div>
-                    <div id="notesTableContent" class="table-responsive">
+                    <div id="notesTableContent" class="table-responsive mobile-card-table">
                         <p style="color:#64748b;">Loading study notes...</p>
                     </div>
                 </div>
@@ -1179,7 +1948,8 @@
                         student
                         dashboard and homepage banner ticker in real time.</p>
                     <form id="broadcastForm">
-                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:16px;">
+                        <div
+                            style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:16px;">
                             <div>
                                 <label style="display:block; font-weight:700; margin-bottom:6px;">Notice Title *</label>
                                 <input type="text" id="noticeTitle" class="search-box" style="width:100%;"
@@ -1203,7 +1973,7 @@
                                 placeholder="Enter complete details, joining instructions, or updates..."
                                 required></textarea>
                         </div>
-                        <button type="submit" class="btn-admin btn-admin-primary">
+                        <button type="submit" class="btn-admin btn-admin-primary admin-submit-btn">
                             <i class="fas fa-paper-plane"></i> Publish Live Announcement
                         </button>
                     </form>
@@ -1212,28 +1982,27 @@
 
                 <!-- Google Drive Cloud Section (Hidden by default) -->
                 <div id="driveSection" style="display:none; padding:10px 0;">
-                    <div
-                        style="background:#ffffff; border-radius:14px; border:1px solid #e2e8f0; padding:24px; box-shadow:0 4px 16px rgba(0,0,0,0.03); max-width:760px;">
+                    <div class="admin-drive-card">
                         <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px;">
                             <div
-                                style="width:48px; height:48px; border-radius:12px; background:#e8f5e9; color:#0f9d58; display:flex; align-items:center; justify-content:center; font-size:1.6rem;">
+                                style="width:48px; height:48px; flex-shrink:0; border-radius:12px; background:#e8f5e9; color:#0f9d58; display:flex; align-items:center; justify-content:center; font-size:1.6rem;">
                                 <i class="fab fa-google-drive"></i>
                             </div>
-                            <div>
+                            <div style="min-width:0;">
                                 <h3 style="margin:0; color:#0f172a; font-size:1.25rem;">Google Drive Cloud Storage
                                     Bridge
                                 </h3>
-                                <p style="margin:4px 0 0; color:#64748b; font-size:0.88rem;">Connected Account:
+                                <p style="margin:4px 0 0; color:#64748b; font-size:0.88rem; overflow-wrap:anywhere;">
+                                    Connected Account:
                                     <strong>oavmantra@gmail.com</strong>
                                 </p>
                             </div>
                         </div>
 
-                        <div id="driveStatusBanner"
-                            style="padding:14px 18px; border-radius:10px; margin-bottom:20px; font-size:0.92rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; background:#fef3c7; color:#92400e; border:1px solid #fde68a;">
-                            <div style="display:flex; align-items:center; gap:10px;">
+                        <div id="driveStatusBanner" class="admin-drive-banner">
+                            <div style="display:flex; align-items:flex-start; gap:10px; min-width:0;">
                                 <i id="driveStatusIcon" class="fas fa-exclamation-triangle"
-                                    style="font-size:1.2rem;"></i>
+                                    style="font-size:1.2rem; margin-top:2px; flex-shrink:0;"></i>
                                 <span id="driveStatusText"><strong>Google Drive Not Connected:</strong> Paste your
                                     Google
                                     Apps Script Web App URL below to automatically store student photos and payment
@@ -1256,7 +2025,7 @@
                                 <i class="fas fa-key" style="color:#d97706;"></i> Drive Upload Security Secret Key
                                 (Server Env Only):
                             </label>
-                            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                            <div class="admin-drive-actions">
                                 <input type="password" id="driveSecretKeyInput" class="search-box admin-flex-input"
                                     value=""
                                     placeholder="Set OAV_DRIVE_SECRET_KEY in Vercel / .env &amp; Apps Script Properties"
@@ -1273,9 +2042,8 @@
                             <p id="driveFeedbackMsg" style="margin:8px 0 0; font-size:0.85rem; font-weight:600;"></p>
                         </div>
 
-                        <div
-                            style="background:#eff6ff; border-radius:10px; border:1px solid #bfdbfe; padding:12px 16px; margin-bottom:16px; font-size:0.85rem; color:#1e40af; display:flex; align-items:center; gap:10px;">
-                            <i class="fas fa-shield-alt" style="font-size:1.3rem; color:#2563eb;"></i>
+                        <div class="admin-drive-security-note">
+                            <i class="fas fa-shield-alt" style="font-size:1.3rem; color:#2563eb; flex-shrink:0;"></i>
                             <div>
                                 <strong>Ultra-High-Level Security Architecture:</strong>
                                 Files are stored in your Google Drive (15 GB free). Supabase Free Tier stores only
@@ -1286,8 +2054,7 @@
                             </div>
                         </div>
 
-                        <div
-                            style="background:#f8fafc; border-radius:12px; border:1px solid #e2e8f0; padding:18px; margin-top:24px;">
+                        <div class="admin-drive-setup-box">
                             <h4
                                 style="margin:0 0 10px; color:#1e293b; font-size:0.98rem; display:flex; align-items:center; gap:8px;">
                                 <i class="fas fa-magic" style="color:#2563eb;"></i> Quick 60-Second Setup Instructions:
@@ -1319,9 +2086,8 @@
 
                 <!-- Attendance & Parent Alerts Section -->
                 <div id="alertsSection" style="display:none; padding:12px 0;">
-                    <div
-                        style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px; margin-bottom:16px;">
-                        <div style="min-width:220px; flex:1 1 280px;">
+                    <div class="admin-alert-header">
+                        <div class="admin-alert-header-copy">
                             <h3
                                 style="margin:0 0 4px; font-size:1.15rem; color:#0f172a; display:flex; align-items:center; gap:8px;">
                                 <i class="fas fa-bell" style="color:#d97706;"></i> Class Attendance &amp; Parent Alert
@@ -1333,7 +2099,7 @@
                                 class.
                             </p>
                         </div>
-                        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:auto;">
+                        <div class="admin-alert-controls">
                             <select id="alertHoursFilter"
                                 style="min-height:40px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.88rem; background:#fff; color:#0f172a;">
                                 <option value="24" selected>Overdue &ge; 24 Hours</option>
@@ -1361,8 +2127,7 @@
                         style="display:none; padding:10px 14px; border-radius:10px; margin-bottom:14px; font-size:0.88rem; font-weight:600;">
                     </div>
 
-                    <div id="alertsStatsGrid"
-                        style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:20px;">
+                    <div id="alertsStatsGrid" class="admin-alert-stats-grid">
                         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px;">
                             <div style="font-size:0.78rem; color:#64748b; font-weight:600;">Verified Students</div>
                             <div id="alertStatStudents"
@@ -1391,9 +2156,9 @@
                             <i class="fas fa-user-clock" style="color:#dc2626;"></i> Overdue / Unfinished Class
                             Watchlist
                         </h4>
-                        <div
+                        <div class="mobile-card-table"
                             style="overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid #e2e8f0; border-radius:10px; background:#fff;">
-                            <table style="width:100%; border-collapse:collapse; min-width:680px;">
+                            <table class="admin-alert-table">
                                 <thead>
                                     <tr>
                                         <th>Student &amp; Class</th>
@@ -1419,9 +2184,9 @@
                             style="margin:0 0 10px; font-size:0.98rem; color:#0f172a; display:flex; align-items:center; gap:8px;">
                             <i class="fas fa-history" style="color:#2563eb;"></i> Recent Alert Dispatch Log
                         </h4>
-                        <div
+                        <div class="mobile-card-table"
                             style="overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid #e2e8f0; border-radius:10px; background:#fff;">
-                            <table style="width:100%; border-collapse:collapse; min-width:680px;">
+                            <table class="admin-alert-table">
                                 <thead>
                                     <tr>
                                         <th>Sent At</th>
@@ -1447,19 +2212,16 @@
     </main>
 
     <!-- Video & Live Preview Modal -->
-    <div id="adminVideoModal"
-        style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.85); z-index:999999; justify-content:center; align-items:center; backdrop-filter:blur(4px);">
-        <div
-            style="background:#0f172a; width:92%; max-width:850px; border-radius:16px; overflow:hidden; box-shadow:0 25px 50px rgba(0,0,0,0.6); max-height:92vh; display:flex; flex-direction:column; border:1px solid rgba(255,255,255,0.15);">
-            <div
-                style="display:flex; justify-content:space-between; align-items:center; padding:16px 20px; background:#1e293b; border-bottom:1px solid rgba(255,255,255,0.1);">
-                <div style="display:flex; align-items:center; gap:8px;">
+    <div id="adminVideoModal" class="admin-video-modal-overlay">
+        <div class="admin-video-modal-card">
+            <div class="admin-modal-header">
+                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                     <span id="adminModalBadge"
-                        style="background:#2563eb; color:#fff; font-size:0.75rem; font-weight:800; padding:3px 8px; border-radius:4px;">VIDEO</span>
+                        style="background:#2563eb; color:#fff; font-size:0.75rem; font-weight:800; padding:3px 8px; border-radius:4px; flex-shrink:0;">VIDEO</span>
                     <strong id="adminModalTitle" style="color:#ffffff; font-size:1.05rem;">Video Preview</strong>
                 </div>
                 <button id="closeAdminVideoModalBtn"
-                    style="background:none; border:none; color:#cbd5e1; font-size:1.8rem; cursor:pointer; line-height:1;">&times;</button>
+                    style="background:none; border:none; color:#cbd5e1; font-size:1.8rem; cursor:pointer; line-height:1; flex-shrink:0;">&times;</button>
             </div>
             <div id="videoContainerBox" style="position:relative; padding-bottom:56.25%; height:0; background:#000;">
                 <iframe id="adminVideoFrame"
@@ -1467,8 +2229,7 @@
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                     referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
             </div>
-            <div
-                style="padding:14px 20px; background:#1e293b; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-top:1px solid rgba(255,255,255,0.1);">
+            <div class="admin-modal-footer">
                 <button id="adminFullscreenBtn"
                     style="background:#2563eb; color:#ffffff; border:none; padding:8px 16px; border-radius:8px; font-weight:700; font-size:0.88rem; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
                     <i class="fas fa-expand"></i> Fullscreen
@@ -1480,8 +2241,7 @@
     </div>
 
 
-    <script src="supabase-client.js?v=7.1"></script>
-    <script src="admin.js?v=7.4"></script>
+    <script defer src="admin.js?v=7.6"></script>
 </body>
 
 </html>

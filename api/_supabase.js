@@ -283,6 +283,53 @@ function assignRollNumbers(students) {
   }));
 }
 
+let vercelWaitUntil = null;
+try {
+  ({ waitUntil: vercelWaitUntil } = require("@vercel/functions"));
+} catch (_) {}
+
+function runInBackground(promise) {
+  const safePromise = Promise.resolve(promise).catch(() => {});
+  if (typeof vercelWaitUntil === "function") {
+    try {
+      vercelWaitUntil(safePromise);
+    } catch (_) {}
+  }
+  return safePromise;
+}
+
+const _ttlCache = new Map();
+const MAX_TTL_CACHE_ENTRIES = 120;
+
+function cacheGet(key) {
+  const hit = _ttlCache.get(key);
+  if (!hit) return undefined;
+  if (Date.now() > hit.expiresAt) {
+    _ttlCache.delete(key);
+    return undefined;
+  }
+  return hit.value;
+}
+
+function cacheSet(key, value, ttlMs = 30000) {
+  if (_ttlCache.size >= MAX_TTL_CACHE_ENTRIES) {
+    const firstKey = _ttlCache.keys().next().value;
+    if (firstKey !== undefined) _ttlCache.delete(firstKey);
+  }
+  _ttlCache.set(key, { value, expiresAt: Date.now() + Math.max(500, Number(ttlMs) || 30000) });
+  return value;
+}
+
+function cacheInvalidatePrefix(prefix = "") {
+  if (!prefix) {
+    _ttlCache.clear();
+    return;
+  }
+  for (const k of _ttlCache.keys()) {
+    if (String(k).startsWith(prefix)) _ttlCache.delete(k);
+  }
+}
+
 module.exports = {
   SUPABASE_URL,
   getSupabaseKey,
@@ -294,5 +341,9 @@ module.exports = {
   sbSelect,
   sbSelectAll,
   sbWriteSchemaSafe,
-  assignRollNumbers
+  assignRollNumbers,
+  runInBackground,
+  cacheGet,
+  cacheSet,
+  cacheInvalidatePrefix
 };
